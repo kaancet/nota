@@ -167,6 +167,29 @@ def test_summarize_by_group_and_whole_table():
     assert _rows(out) == [[5, 1, 3]]                                              # n_unique counts null as a value
 
 
+def test_summarize_percentile():
+    out = _run("simple.summarize", {"by": "g", "metrics": "p50(n), p90(s)"})
+    assert out["columns"] == ["g", "n_p50", "s_p90"]
+    assert _rows(out)[0][1] == 2.0                                                # linear interpolation, like QUANTILE_CONT
+
+
+@covers("simple.summarize_where")
+def test_summarize_where_conditions():
+    # src: g=[a,b,a,None,b]  s=[1,5,9,7,None]  n=[1..5]
+    metrics = "n() where n > 2 as n_late\nmean(s) where g = 'a' and n > 1 as mean_a_late; max(n)"
+    out = _run("simple.summarize_where", {"by": "g", "metrics": metrics})
+    assert out["columns"] == ["g", "n_late", "mean_a_late", "n_max"]
+    rows = {r[0]: r[1:] for r in _rows(out)}
+    assert rows["a"] == [1, 9.0, 3]          # n>2 -> the n=3 row; g='a' and n>1 -> s=9
+    assert rows["b"] == [1, None, 5]         # n>2 -> the n=5 row; no g='a' rows -> missing
+    assert rows[None] == [1, None, 4]        # null group key: the condition on g is unknown -> excluded
+
+
+def test_summarize_basic_is_not_conditional():
+    with pytest.raises(Exception, match="Summarize with conditions"):
+        _run("simple.summarize", {"metrics": "mean(s) where n > 1"})
+
+
 @covers("simple.wide_to_long")
 def test_wide_to_long():
     out = _run("simple.wide_to_long", {"id_columns": "g", "value_columns": "s, n", "value_name": "val"})
@@ -243,6 +266,8 @@ def test_pipeline_filter_add_summarize():
         ("simple.summarize", {"metrics": "median_of(n)"}, "unknown function 'median_of'"),
         ("simple.summarize", {"metrics": "mean(nope)"}, "no column named 'nope'"),
         ("simple.rename_columns", {"mapping": "g"}, "expected 'old = new'"),
+        ("simple.summarize", {"metrics": "mean(s), mean(s)"}, "both named 's_mean'"),
+        ("simple.summarize", {"metrics": "p100(s)"}, "percentile must be between 0 and 100"),
     ],
 )
 def test_friendly_errors(kind, params, text):

@@ -27,6 +27,24 @@ def sql(frame: pl.LazyFrame, *, query: str = "SELECT * FROM self") -> pl.LazyFra
     ----------
     query
         e.g. ``SELECT country, AVG(income) AS avg_income FROM self GROUP BY country``
+
+    Examples
+    --------
+    Grouped statistics with a condition (SQL has no ``FILTER (WHERE ...)`` here; use CASE WHEN)::
+
+        SELECT g,
+               AVG(CASE WHEN age > 30 THEN score END)    AS mean_score_over_30,
+               COUNT(CASE WHEN age > 30 THEN 1 END)      AS n_over_30
+        FROM self GROUP BY g
+
+    90th percentile per group::
+
+        SELECT g, QUANTILE_CONT(score, 0.9) AS p90 FROM self GROUP BY g
+
+    A group key computed inline::
+
+        SELECT CASE WHEN age < 30 THEN 'young' ELSE 'older' END AS age_group, AVG(score) AS mean_score
+        FROM self GROUP BY 1
     """
     return pl.SQLContext(frames={"self": frame}).execute(query)
 

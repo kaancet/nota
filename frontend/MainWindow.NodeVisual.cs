@@ -285,6 +285,7 @@ public partial class MainWindow : Window
 
     private Control ParamRow(NodeInstance node, ParamSpec p, Action? refreshLayout = null)
     {
+        if (p.Widget is "metrics" or "metrics_where") return MetricsWidget(node, p, refreshLayout);   // Summarize metric rows
         if (IsChipWidget(p)) return ChipWidget(node, p, refreshLayout);   // column / columns / sort chips
         if (p.Widget == "kvlist") return BuildKvList(node, p, refreshLayout);   // dynamic key/value row editor (dict.build)
         if (p.Widget == "code") return CodeWidget(node, p);   // multiline editor (transform.sql/python, expr.sql)

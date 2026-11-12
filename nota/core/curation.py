@@ -76,6 +76,7 @@ COMMON: dict[str, tuple[str, str]] = {
     "simple.rename_columns": ("Basics", "Rename columns"),
     "simple.change_type": ("Basics", "Change type"),
     "simple.summarize": ("Basics", "Summarize by group"),
+    "simple.summarize_where": ("Basics", "Summarize with conditions"),
     "simple.wide_to_long": ("Basics", "Wide → long"),
     "simple.long_to_wide": ("Basics", "Long → wide"),
     "simple.join": ("Basics", "Join tables"),
@@ -166,7 +167,8 @@ WIDGETS: dict[str, dict[str, str]] = {
     "simple.drop_columns": {"columns": "columns"},
     "simple.rename_columns": {"mapping": "text"},
     "simple.change_type": {"columns": "columns", "format": "text"},
-    "simple.summarize": {"by": "columns", "metrics": "code"},
+    "simple.summarize": {"by": "columns", "metrics": "metrics"},
+    "simple.summarize_where": {"by": "columns", "metrics": "metrics_where"},
     "simple.wide_to_long": {
         "id_columns": "columns",
         "value_columns": "columns",
@@ -216,8 +218,13 @@ ALIASES: dict[str, list[str]] = {
     "simple.change_type": ["cast", "convert", "parse date", "as number", "astype", "dtype"],
     "simple.summarize": [
         "group by", "groupby", "aggregate", "average", "mean", "count", "pivot table", "descriptives",
-        "summarise", "statistics", "sd", "sem",
+        "summarise", "statistics", "sd", "sem", "percentile", "quantile",
     ],
+    "simple.summarize_where": [
+        "conditional", "where", "only where", "subset", "if", "group by with condition", "conditional mean",
+        "conditional count", "percentile", "quantile",
+    ],
+    "transform.sql": ["query", "sql", "conditional", "case when", "where", "quantile", "percentile", "group by"],
     "simple.wide_to_long": ["melt", "unpivot", "stack", "tidy", "gather"],
     "simple.long_to_wide": ["pivot", "spread", "unstack", "cross tab"],
     "simple.join": ["merge", "lookup", "vlookup", "combine", "match"],

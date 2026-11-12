@@ -342,7 +342,52 @@ _AGG = {
     "missing": lambda c: c.null_count(),
     "count": lambda c: c.count(),
 }
-_METRIC = re.compile(r"^(\w+)\s*\(\s*(.*?)\s*\)\s*(?:as\s+(.+?))?$", re.IGNORECASE)
+_PCT = re.compile(r"^p(\d+(?:\.\d+)?)$")   # p90 -> 90th percentile
+# fn(col) [where <SQL condition>] [as name]
+_METRIC = re.compile(r"^(\w+)\s*\(\s*(.*?)\s*\)\s*(?:where\s+(.+?))?\s*(?:\bas\s+(.+?))?$", re.IGNORECASE)
+
+
+def _summarize(frame: pl.LazyFrame, by: str, items: list[str], what: str, *, allow_where: bool) -> pl.LazyFrame:
+    group = _names(frame, by, what, blank_ok=True)
+    have = frame.collect_schema().names()
+    exprs, seen = [], set()
+    for item in (i.strip() for i in items):
+        if not item:
+            continue
+        m = _METRIC.match(item)
+        if not m:
+            raise ValueError(f"{what}: expected function(column), got {item!r}")
+        fn, col, cond, alias = m.group(1).lower(), m.group(2).strip("\"' "), m.group(3), m.group(4)
+        if cond and not allow_where:
+            raise ValueError(f"{what}: 'where' needs the 'Summarize with conditions' node ({item!r})")
+        where = _sql(cond, what, "age > 30").fill_null(False) if cond else None
+        if fn == "n":
+            e, default = (where.sum() if where is not None else pl.len()), "n"
+        else:
+            pm = _PCT.match(fn)
+            if fn not in _AGG and not pm:
+                raise ValueError(f"{what}: unknown function {fn!r}. Use: n, {', '.join(_AGG)}, pNN (e.g. p90)")
+            if col not in have:
+                raise ValueError(f"{what}: no column named {col!r}. Columns: {', '.join(have)}")
+            c = pl.col(col)
+            if where is not None:
+                c = c.filter(where)
+            if pm:
+                pct = float(pm.group(1))
+                if not 0 < pct < 100:
+                    raise ValueError(f"{what}: percentile must be between 0 and 100, got {fn!r}")
+                e = c.quantile(pct / 100, interpolation="linear")   # like numpy / SQL QUANTILE_CONT
+            else:
+                e = _AGG[fn](c)
+            default = f"{col}_{fn}"
+        name = alias.strip() if alias else default
+        if name in seen:
+            raise ValueError(f"{what}: two metrics are both named {name!r}; add 'as other_name' to one")
+        seen.add(name)
+        exprs.append(e.alias(name))
+    if not exprs:
+        raise ValueError(f"{what}: list at least one metric, e.g. n(), mean(score)")
+    return frame.group_by(group, maintain_order=True).agg(exprs) if group else frame.select(exprs)
 
 
 @node("simple.summarize", "Basics")
@@ -354,33 +399,29 @@ def summarize(frame: pl.LazyFrame, *, by: str = "", metrics: str = "n()") -> pl.
     by
         Grouping columns (comma-separated). Blank = summarize the whole table into one row.
     metrics
-        Comma-separated ``function(column)``, e.g. ``n(), mean(score), sd(score), sem(score)``.
+        Comma-separated ``function(column)``, e.g. ``n(), mean(score), sd(score), p90(score)``.
         Output columns are named ``score_mean``; add ``as name`` to choose. Functions: n (rows),
-        mean, median, sum, min, max, sd, var, sem, count (non-missing), n_unique, missing, first, last.
+        mean, median, sum, min, max, sd, var, sem, count (non-missing), n_unique, missing, first, last,
+        and pNN for a percentile (p90 = 90th). For conditions use Summarize with conditions.
     """
-    what = "Summarize"
-    group = _names(frame, by, what, blank_ok=True)
-    have = frame.collect_schema().names()
-    exprs = []
-    for item in (metrics or "").split(","):
-        item = item.strip()
-        if not item:
-            continue
-        m = _METRIC.match(item)
-        if not m:
-            raise ValueError(f"{what}: expected function(column), got {item!r}")
-        fn, col, alias = m.group(1).lower(), m.group(2).strip("\"' "), m.group(3)
-        if fn == "n":
-            exprs.append(pl.len().alias(alias.strip() if alias else "n"))
-            continue
-        if fn not in _AGG:
-            raise ValueError(f"{what}: unknown function {fn!r}. Use: n, {', '.join(_AGG)}")
-        if col not in have:
-            raise ValueError(f"{what}: no column named {col!r}. Columns: {', '.join(have)}")
-        exprs.append(_AGG[fn](pl.col(col)).alias(alias.strip() if alias else f"{col}_{fn}"))
-    if not exprs:
-        raise ValueError(f"{what}: list at least one metric, e.g. n(), mean(score)")
-    return frame.group_by(group, maintain_order=True).agg(exprs) if group else frame.select(exprs)
+    return _summarize(frame, by, (metrics or "").split(","), "Summarize", allow_where=False)
+
+
+@node("simple.summarize_where", "Basics")
+def summarize_where(frame: pl.LazyFrame, *, by: str = "", metrics: str = "n()") -> pl.LazyFrame:
+    """Like Summarize, but each statistic can look at only the rows that meet a condition.
+
+    Parameters
+    ----------
+    by
+        Grouping columns (comma-separated). Blank = summarize the whole table into one row.
+    metrics
+        One metric per line: ``function(column) where condition as name``. Both ``where`` and
+        ``as`` are optional. e.g. ``mean(score) where age > 30 as mean_over_30``. The condition is
+        SQL-style, may use commas, and only affects that metric. ``n() where ...`` counts matching rows.
+        Functions are the same as Summarize.
+    """
+    return _summarize(frame, by, re.split(r"[\n;]+", metrics or ""), "Summarize with conditions", allow_where=True)
 
 
 # ---- Reshape ---------------------------------------------------------------
