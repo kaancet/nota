@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 120,
+      "params": {
+        "path": "examples/tutorial/study_jan.csv"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "simple.remove_duplicates",
+      "x": 320,
+      "y": 120,
+      "params": {
+        "columns": "",
+        "keep": "first"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n3",
+      "kind": "simple.drop_missing",
+      "x": 600,
+      "y": 120,
+      "params": {
+        "columns": "score"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n4",
+      "kind": "simple.summarize_where",
+      "x": 880,
+      "y": 120,
+      "params": {
+        "by": "group",
+        "metrics": "n() as n\nmean(score) as mean_score\nmean(score) where age > 30 as mean_score_over_30\np90(rt_ms) as rt_p90"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n5",
+      "kind": "sink.preview",
+      "x": 1180,
+      "y": 120,
+      "params": {
+        "n": 50
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n3",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n4",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n4",
+      "sourceOut": "out",
+      "targetId": "n5",
+      "targetIn": "frame"
+    }
+  ],
+  "boxes": []
+}

@@ -1,3 +1,144 @@
 # nota
 
-nota is a node based data analysis tool to quickly load, analyse and visualise data. It uses polars DataFrames as it's foundation.
+**Node-based data analysis you can read, check and re-run.**
+Load a table, build the analysis as a graph of steps, and see the result of *every* step as you go. Save the graph as a small `.nota` file and run it again on next month's data. Everything runs on your machine; your data never leaves it.
+
+<!-- screenshot: hero.png — canvas with source → profile → clean → summarize → plot, output table open -->
+
+nota is built on [polars](https://pola.rs), so it handles files that Excel will not open, and on [pingouin](https://pingouin-stats.org) for statistics.
+
+> **Status: early draft (0.1).** The app works but still in development phase. Expect rough edges and please report them.
+
+---
+
+## Why nota
+
+The idea behind nota is to have a visual tool to create data analysis pipelines that vare reproducible and easy to follow through.
+
+- **Every step is visible.** Click any node and see its table. No more asking "what did that script do to my data?".
+- **The analysis is a file.** A `.nota` file is the pipeline. Open it, change the input file and run.
+- **Local.** No account, no upload, no network access.
+- **Scales.** Millions of rows are fine (lazy polars execution)(for now previews show the first 50 rows)
+- **Simple first, powerful when needed.** The *Basics* nodes (filter, sort, add column, summarize, join, …) are one self-contained step each: text boxes and dropdowns, no wiring of expressions. Behind them sit ~680 polars operations, SQL and Python nodes for when you need more.
+- **Extensible.** You can turn a plain Python function into a node. You can also create multi-node-into-single nodes by selection of nodes and reuse them.
+
+## Install
+
+### Installer
+
+You can find the latest installer in the
+
+### From source code
+
+You need:
+
+- Python 3.10+ and [uv](https://docs.astral.sh/uv/) (or pip)
+- the [.NET 9 SDK](https://dotnet.microsoft.com/download) (for the Avalonia desktop app)
+
+```bash
+git clone <repo-url> nota && cd nota
+uv sync --extra viz --extra io      # backend: polars, pingouin, behaviz (+ Excel reading, plot helpers)
+cd frontend && dotnet run -c Release
+```
+
+On macOS, `scripts/make_app.sh` builds a `Nota.app` launcher you can double-click (it still runs from this checkout).
+
+The app starts the Python backend from `.venv` automatically. If it cannot find it, set `NOTA_REPO` (the checkout) and/or `NOTA_PYTHON` (the interpreter) before launching.
+
+## 60-second tour
+
+1. **File ▸ Open Data File…** (⌘⇧O / Ctrl+Shift+O) or drag a file onto the canvas. Supported: CSV, TSV, Parquet, JSON-lines, Arrow/Feather, Excel (first sheet; other sheets via the *excel* node, see [tutorial 5](docs/tutorials/05-excel-workflow.md)).
+   > when directly opening a data file nota automatically adds a *Read File* node and a *Profile Data* node and runs them: you see every column's type, missing values and range straight away.
+2. Add steps from the **palette** on the left: double-click a card, drag it onto the canvas, or press **Shift+A** to search.
+3. **Wire** them: drag from a node's output dot (right) to the next node's input dot (left). When a node is highlighted with green it means the data types match, if it's red, it means a type mismatch.
+4. Fill in the node's boxes. Column names autocomplete from the table wired into the node.
+5. **▶ Run** (⌘R). Click any node to see its output in the bottom panel; click a node and press ⌘⇧R to run only up to it.
+6. **File ▸ Save…** (⌘S) writes a `.nota` file.
+
+New to it? Follow the tutorials; each takes 10–15 minutes and uses a small dataset that ships in this repo.
+
+## Tutorials
+
+| | | |
+|---|---|---|
+| [1. A first look at your data](docs/tutorials/01-first-look.md) | Open a file, profile it, clean it, summarize by group, plot | Open Data File, Profile, Remove duplicates, Drop missing, Summarize, Bar plot |
+| [2. Compare two groups](docs/tutorials/02-compare-groups.md) | Check assumptions and run a t-test | Normality, Homoscedasticity, Pairwise tests |
+| [3. Re-run on new data](docs/tutorials/03-rerun-on-new-data.md) | Save the analysis, swap the file, run it from the terminal | Save/Load, Summarize with conditions, `nota run` |
+| [4. Build your own blocks](docs/tutorials/04-your-own-blocks.md) | SQL and Python nodes, group nodes into a reusable one, import a function | SQL query, Python, Group into Node |
+| [5. An Excel workflow](docs/tutorials/05-excel-workflow.md) | Multi-sheet workbook → lookup → pivot table → back to Excel | Excel reading, Add column, Join tables, Long → wide |
+
+The finished graph of each tutorial is in [`examples/tutorial/`](examples/tutorial) (File ▸ Load Example…).
+
+## Command line
+
+The same engine runs without the app, for scripts, cron and CI:
+
+```bash
+nota run analysis.nota               # one summary line per node; exit code 1 if any node failed
+nota run analysis.nota --node n5     # only this node and what it depends on
+nota run analysis.nota --json        # full results as JSON
+```
+
+(`uv run nota …`, or `.venv/bin/python -m nota …`, if `nota` is not on your PATH.)
+
+## Node families
+
+| Family | What it is for |
+|---|---|
+| **Basics** | Filter, sort, drop/fill missing, remove duplicates, add / keep / remove / rename columns, change type, summarize (with conditions and percentiles), wide↔long, join, stack. Start here. |
+| **Source / Sink** | Read files; preview a table; plots (line, scatter, bar, histogram, …); write files. |
+| **Stats** | ~35 pingouin tests: t-test, ANOVA, correlations, regression, normality, effect sizes, … Each outputs a table. |
+| **Transform** | SQL query and Python nodes: the escape hatch. |
+| **Expression, Logic, String, Date, …** | The advanced tier: polars expressions as wires. *Edit ▸ Nodes ▸ Show All Nodes* reveals all ~680 operations. |
+
+## Your own nodes
+
+- **Group into Node** (⌘G): select a few nodes, name the result, choose which parameters to expose. It appears in the palette under *User generated* and is saved to `~/.nota/nodes/`.
+- **Import Python Function as Node…** (Edit menu): pick a `.py` file with one function; its signature becomes ports and parameters.
+- Built-in nodes are also plain functions: see [docs/adding-nodes.md](docs/adding-nodes.md).
+
+## Keyboard & mouse
+
+| | |
+|---|---|
+| Shift+A | search and add a node at the cursor |
+| ⌘K | find a node already on the canvas |
+| ⌘R / ⌘⇧R | run all / run up to the selected node |
+| ⌘S / ⌘O / ⌘⇧O | save / load / open data file |
+| ⌘Z / ⌘⇧Z, ⌘C / ⌘V | undo / redo, copy / paste nodes |
+| ⌘G | group selected nodes into one new node |
+| ⌘0 | zoom to fit |
+| Delete | delete selected nodes, wires, notes |
+| scroll | zoom at the cursor |
+| middle-drag or ⌘-drag | pan |
+| drag on empty canvas | box-select |
+| right-drag on empty canvas | draw a labelled group region or text note |
+
+(⌘ is Ctrl on Windows and Linux.)
+
+
+
+## Files and folders
+
+| | |
+|---|---|
+| `*.nota` | a saved analysis (JSON: nodes, wires, parameters, notes) |
+| `~/.nota/nodes/` | your grouped nodes |
+| `~/.nota/logs/` | one backend log per session; look here first if something misbehaves |
+
+## For developers
+
+- `nota/` Python backend (`nodes/` builtins, `core/` engine, `server.py` JSON-lines protocol over stdio)
+- `frontend/` Avalonia (.NET 9) desktop app
+- Tests: `uv sync --extra dev && .venv/bin/pytest` (see [tests/README.md](tests/README.md))
+
+## To do
+
+- Plots open as interactive HTML in your browser(bokeh, can save manually); static image export is not built yet.
+- Statistics nodes return the raw pingouin table; there is no APA-style summary or methods text yet.
+- Relative file paths in a `.nota` resolve from the app's working directory. Prefer *Open Data File* (stores an absolute path) for your own data.
+- Preview tables show the first 50 rows.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE).

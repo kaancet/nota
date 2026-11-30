@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 120,
+      "params": {
+        "path": "examples/tutorial/study_jan.csv"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "simple.remove_duplicates",
+      "x": 320,
+      "y": 120,
+      "params": {
+        "columns": "",
+        "keep": "first"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n3",
+      "kind": "simple.drop_missing",
+      "x": 600,
+      "y": 120,
+      "params": {
+        "columns": "score"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n4",
+      "kind": "pg.normality",
+      "x": 900,
+      "y": 0,
+      "params": {
+        "dv": "score",
+        "group": "group"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n5",
+      "kind": "pg.homoscedasticity",
+      "x": 900,
+      "y": 200,
+      "params": {
+        "dv": "score",
+        "group": "group"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n6",
+      "kind": "pg.pairwise_tests",
+      "x": 900,
+      "y": 400,
+      "params": {
+        "dv": "score",
+        "between": "group"
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n3",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n4",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n5",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n6",
+      "targetIn": "data"
+    }
+  ],
+  "boxes": []
+}

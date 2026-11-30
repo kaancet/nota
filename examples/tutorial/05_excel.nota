@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 60,
+      "params": {
+        "path": "examples/tutorial/shop.xlsx"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "stats.profile",
+      "x": 360,
+      "y": -60,
+      "params": {},
+      "collapsed": false
+    },
+    {
+      "id": "n3",
+      "kind": "source.excel",
+      "x": 40,
+      "y": 360,
+      "params": {
+        "path": "examples/tutorial/shop.xlsx",
+        "sheet_name": "Customers"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n4",
+      "kind": "simple.drop_missing",
+      "x": 360,
+      "y": 60,
+      "params": {
+        "columns": "qty"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n5",
+      "kind": "simple.add_column",
+      "x": 640,
+      "y": 60,
+      "params": {
+        "name": "revenue",
+        "expression": "qty * unit_price"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n6",
+      "kind": "simple.add_column",
+      "x": 920,
+      "y": 60,
+      "params": {
+        "name": "month",
+        "expression": "strftime(date, '%Y-%m')"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n7",
+      "kind": "simple.join",
+      "x": 1200,
+      "y": 160,
+      "params": {
+        "on": "customer_id",
+        "how": "left"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n8",
+      "kind": "simple.fill_missing",
+      "x": 1480,
+      "y": 160,
+      "params": {
+        "columns": "region",
+        "how": "value",
+        "value": "Unknown"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n9",
+      "kind": "simple.summarize",
+      "x": 1760,
+      "y": 160,
+      "params": {
+        "by": "region, month",
+        "metrics": "sum(revenue) as revenue"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n10",
+      "kind": "simple.sort",
+      "x": 2040,
+      "y": 160,
+      "params": {
+        "by": "region, month"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n11",
+      "kind": "simple.long_to_wide",
+      "x": 2320,
+      "y": 160,
+      "params": {
+        "index": "region",
+        "names_from": "month",
+        "values_from": "revenue",
+        "aggregate": "sum"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n12",
+      "kind": "sink.preview",
+      "x": 2600,
+      "y": 160,
+      "params": {
+        "n": 50
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n4",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n4",
+      "sourceOut": "out",
+      "targetId": "n5",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n5",
+      "sourceOut": "out",
+      "targetId": "n6",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n6",
+      "sourceOut": "out",
+      "targetId": "n7",
+      "targetIn": "left"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n7",
+      "targetIn": "right"
+    },
+    {
+      "sourceId": "n7",
+      "sourceOut": "out",
+      "targetId": "n8",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n8",
+      "sourceOut": "out",
+      "targetId": "n9",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n9",
+      "sourceOut": "out",
+      "targetId": "n10",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n10",
+      "sourceOut": "out",
+      "targetId": "n11",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n11",
+      "sourceOut": "out",
+      "targetId": "n12",
+      "targetIn": "frame"
+    }
+  ],
+  "boxes": [
+    {
+      "x": 30,
+      "y": 20,
+      "w": 300,
+      "h": 40,
+      "name": "Orders: first sheet",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 30,
+      "y": 320,
+      "w": 300,
+      "h": 40,
+      "name": "Customers: second sheet",
+      "colorIdx": 0,
+      "type": "text"
+    }
+  ]
+}
