@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 120,
+      "params": {
+        "path": "examples/tutorial/study_jan.csv"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "stats.profile",
+      "x": 360,
+      "y": 20,
+      "params": {},
+      "collapsed": false
+    },
+    {
+      "id": "n3",
+      "kind": "simple.remove_duplicates",
+      "x": 360,
+      "y": 220,
+      "params": {
+        "columns": "",
+        "keep": "first"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n4",
+      "kind": "simple.drop_missing",
+      "x": 640,
+      "y": 220,
+      "params": {
+        "columns": "score"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n5",
+      "kind": "simple.summarize",
+      "x": 920,
+      "y": 220,
+      "params": {
+        "by": "group",
+        "metrics": "n(), mean(score), sd(score), sem(score)"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n6",
+      "kind": "sink.plot.bar",
+      "x": 1200,
+      "y": 220,
+      "params": {
+        "x": "group",
+        "y": "score_mean"
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n3",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n4",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n4",
+      "sourceOut": "out",
+      "targetId": "n5",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n5",
+      "sourceOut": "out",
+      "targetId": "n6",
+      "targetIn": "frame"
+    }
+  ],
+  "boxes": [
+    {
+      "x": 30,
+      "y": 80,
+      "w": 300,
+      "h": 40,
+      "name": "1. Load the file",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 350,
+      "y": -20,
+      "w": 300,
+      "h": 40,
+      "name": "2. First look: profile",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 350,
+      "y": 180,
+      "w": 560,
+      "h": 40,
+      "name": "3. Clean: duplicates, then missing scores",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 910,
+      "y": 180,
+      "w": 300,
+      "h": 40,
+      "name": "4. Summarize",
+      "colorIdx": 0,
+      "type": "text"
+    }
+  ]
+}

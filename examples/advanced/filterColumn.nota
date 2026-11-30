@@ -17,7 +17,7 @@
       "x": 178.234375,
       "y": 170.765625,
       "params": {
-        "path": "/Users/kaan/.nota/examples/example.csv",
+        "path": "examples/advanced/example.csv",
         "separator": ",",
         "has_header": true
       },

@@ -8,7 +8,7 @@ import pytest
 from nota.cli import nota_to_graph_doc
 from nota.server import handle
 
-_EXAMPLES = sorted((Path(__file__).parents[1] / "examples").glob("*.nota"))
+_EXAMPLES = sorted((Path(__file__).parents[1] / "examples").rglob("*.nota"))
 
 
 @pytest.mark.skipif(not _EXAMPLES, reason="no examples/*.nota yet")
