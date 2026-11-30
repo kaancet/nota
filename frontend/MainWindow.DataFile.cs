@@ -13,7 +13,7 @@ public partial class MainWindow : Window
     // --- data-first entry: a data file becomes Source + Profile, already run ---
     // keep in sync with nota/nodes/sources.py _BY_EXT
     private static readonly string[] DataExts =
-        { ".csv", ".tsv", ".parquet", ".pq", ".json", ".ndjson", ".arrow", ".ipc", ".feather", ".xlsx", ".xls" };
+        { ".csv", ".tsv", ".parquet", ".pq", ".json", ".ndjson", ".arrow", ".ipc", ".feather", ".ods", ".xlsx", ".xls" };
     private static readonly FilePickerFileType DataFileType =
         new("data file") { Patterns = DataExts.Select(x => "*" + x).ToArray() };
 

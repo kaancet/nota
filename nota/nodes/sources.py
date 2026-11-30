@@ -12,7 +12,7 @@ from nota.core.registry import node
 
 
 def _require(path: str) -> str:
-    if "*" not in path and not Path(path).exists():   # "*" -> a glob, let polars resolve it
+    if "*" not in path and not Path(path).exists():  # "*" -> a glob, let polars resolve it
         raise FileNotFoundError(f"no such file: {path}")
     return path
 
@@ -20,11 +20,13 @@ def _require(path: str) -> str:
 @node("source.sample", "Source")
 def sample() -> pl.LazyFrame:
     """A small built-in sample table (no file needed) -- handy for demos and testing."""
-    return pl.LazyFrame({
-        "id": [1, 2, 3, 4, 5],
-        "name": ["ana", "bob", "cy", "dan", "eve"],
-        "score": [8.5, 6.0, 9.1, 7.2, 5.4],
-    })
+    return pl.LazyFrame(
+        {
+            "id": [1, 2, 3, 4, 5],
+            "name": ["ana", "bob", "cy", "dan", "eve"],
+            "score": [8.5, 6.0, 9.1, 7.2, 5.4],
+        }
+    )
 
 
 @node("source.csv", "Source")
@@ -65,11 +67,18 @@ def read_json(path: str) -> object:
 
 
 _BY_EXT = {
-    ".csv": read_csv, ".tsv": read_csv,
-    ".parquet": read_parquet, ".pq": read_parquet,
-    ".json": read_ndjson, ".ndjson": read_ndjson,
-    ".arrow": read_ipc, ".ipc": read_ipc, ".feather": read_ipc,
-    ".xlsx": read_excel, ".xls": read_excel,
+    ".csv": read_csv,
+    ".tsv": read_csv,
+    ".parquet": read_parquet,
+    ".pq": read_parquet,
+    ".json": read_ndjson,
+    ".ndjson": read_ndjson,
+    ".arrow": read_ipc,
+    ".ipc": read_ipc,
+    ".feather": read_ipc,
+    ".xlsx": read_excel,
+    ".xls": read_excel,
+    ".ods": read_excel,
 }
 
 

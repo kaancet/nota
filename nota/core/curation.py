@@ -35,6 +35,9 @@ _HIDE_SUBSTR = (
 
 def hidden(kind: str) -> bool:
     """True if this kind should be omitted from the palette (still runnable)."""
+    # promoted nodes beat the substring rules ("write_", "sink_")
+    if kind in COMMON:
+        return False
     # this is a lazy-graph tool: hide the eager families, keep LazyFrame + Expr + the one groupby op
     if kind.startswith(("DataFrame.", "Series.", "GroupBy.")):
         return True
@@ -131,6 +134,9 @@ COMMON: dict[str, tuple[str, str]] = {
     "sink.preview": ("Sink", "Preview"),
     "sink.write_csv": ("Sink", "Write CSV"),
     "sink.write_parquet": ("Sink", "Write Parquet"),
+    "sink.write_excel": ("Sink", "Write Excel"),
+    "sink.write_ods": ("Sink", "Write ODS"),
+    "sink.write_ndjson": ("Sink", "Write NDJSON"),
     # Plot (interactive bokeh via behaviz)
     "sink.plot.line": ("Plot", "Line plot"),
     "sink.plot.scatter": ("Plot", "Scatter plot"),
@@ -204,6 +210,10 @@ ALIASES: dict[str, list[str]] = {
     "stats.profile": ["summary", "overview", "missing values", "data quality", "dtypes", "info"],
     "sink.preview": ["show", "table", "view"],
     "sink.write_csv": ["export", "save csv"],
+    "sink.write_parquet": ["export", "save parquet"],
+    "sink.write_excel": ["export", "save excel"],
+    "sink.write_ods": ["export", "save ods"],
+    "sink.write_ndjson": ["export", "save ndjson"],
     "source.csv": ["load", "open", "import csv"],
     "simple.filter": ["where", "subset", "select rows", "keep rows", "condition"],
     "simple.filter_expression": ["where", "or", "and", "condition", "sql"],
@@ -217,12 +227,32 @@ ALIASES: dict[str, list[str]] = {
     "simple.rename_columns": ["relabel", "column name"],
     "simple.change_type": ["cast", "convert", "parse date", "as number", "astype", "dtype"],
     "simple.summarize": [
-        "group by", "groupby", "aggregate", "average", "mean", "count", "pivot table", "descriptives",
-        "summarise", "statistics", "sd", "sem", "percentile", "quantile",
+        "group by",
+        "groupby",
+        "aggregate",
+        "average",
+        "mean",
+        "count",
+        "pivot table",
+        "descriptives",
+        "summarise",
+        "statistics",
+        "sd",
+        "sem",
+        "percentile",
+        "quantile",
     ],
     "simple.summarize_where": [
-        "conditional", "where", "only where", "subset", "if", "group by with condition", "conditional mean",
-        "conditional count", "percentile", "quantile",
+        "conditional",
+        "where",
+        "only where",
+        "subset",
+        "if",
+        "group by with condition",
+        "conditional mean",
+        "conditional count",
+        "percentile",
+        "quantile",
     ],
     "transform.sql": ["query", "sql", "conditional", "case when", "where", "quantile", "percentile", "group by"],
     "simple.wide_to_long": ["melt", "unpivot", "stack", "tidy", "gather"],
