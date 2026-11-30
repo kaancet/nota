@@ -3,7 +3,7 @@
 import polars as pl
 from helpers import covers, preview_of
 
-from nota.core import Graph, node, run
+from nota.core import REGISTRY, Graph, node, run
 
 
 @covers("stats.describe")
@@ -36,3 +36,14 @@ def test_pingouin_array_style_mwu():
 def test_pingouin_data_style_normality():
     out = _run("pg.normality", {})               # data=pdf -> per-column normality
     assert "W" in out["columns"] and "pval" in out["columns"]
+
+
+def test_pingouin_nodes_carry_docs():
+    """Bridge parses pingouin's numpydoc like polars nodes: per-param blurbs, Examples, docs link."""
+    pg = {k: s for k, s in REGISTRY.items() if k.startswith("pg.")}
+    assert pg and all(s.doc_url.endswith(f"pingouin.{k[3:]}.html") for k, s in pg.items())
+    t = REGISTRY["pg.ttest"].public()
+    docs = {p["name"]: p["doc"] for p in t["params"]}
+    assert docs["x"].startswith("Column name.") and "observations" in docs["x"]   # array-style: column param keeps its hint
+    assert docs["alternative"] and ">>>" in t["examples"]
+    assert REGISTRY["pg.anova"].public()["inputs"][0]["doc"]                       # data-style: `data` blurb on the port
