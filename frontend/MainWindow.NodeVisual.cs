@@ -319,8 +319,9 @@ public partial class MainWindow : Window
         // a string/any param that names a column -> an AutoCompleteBox fed by the `columns` RPC (4.5)
         if (WantsColumnComplete(p)) return ColumnRow(node, p, label);
 
-        TextBox field = CompactBox(node.Params[p.Name]?.ToString() ?? "");
-        field.TextChanged += (_, _) => node.Params[p.Name] = Coerce(field.Text ?? "", p.Type);
+        bool isList = p.Default is List<object?>;   // e.g. describe.percentiles: show/edit as "0.25, 0.5, 0.75"
+        TextBox field = CompactBox(isList ? ListText(node.Params[p.Name]) : node.Params[p.Name]?.ToString() ?? "");
+        field.TextChanged += (_, _) => node.Params[p.Name] = isList ? ParseList(field.Text ?? "", p.Type) : Coerce(field.Text ?? "", p.Type);
         AddEditHistory(field);   // one undo entry per focus session, not per keystroke
 
         // a "path" param gets a Browse… button that opens the OS file picker
@@ -600,6 +601,30 @@ public partial class MainWindow : Window
         "any" => ParseLoose(s),
         _ => s,   // str
     };
+
+    // list value -> "a, b, c" (invariant culture, so 0.5 never becomes 0,5)
+    private static string ListText(object? v) => v is List<object?> l
+        ? string.Join(", ", l.Select(x => Convert.ToString(x, System.Globalization.CultureInfo.InvariantCulture)))
+        : v?.ToString() ?? "";
+
+    // "a, b, c" -> list of typed values; any bad item keeps the raw text so the backend reports it
+    private static object? ParseList(string s, string type)
+    {
+        var items = new List<object?>();
+        foreach (string t in s.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            object? v = type switch
+            {
+                "float" => double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) ? d : null,
+                "int" => long.TryParse(t, out long l) ? l : null,
+                "bool" => bool.TryParse(t, out bool b) ? b : null,
+                _ => t,
+            };
+            if (v is null) return s;
+            items.Add(v);
+        }
+        return items;
+    }
 
     // "any"-typed text: try to read it as a number/bool, else keep the string
     private static object? ParseLoose(string s)
