@@ -17,9 +17,9 @@ def preview_sink(frame: object, *, n: int = 50) -> dict:
 
 
 @node("sink.write_csv", "Sink")
-def write_csv(frame: pl.LazyFrame, *, path: str) -> str:
+def write_csv(frame: pl.LazyFrame, *, path: str, separator: str = ",") -> str:
     """Stream a frame to a CSV file. Returns the written path."""
-    frame.sink_csv(path)
+    frame.sink_csv(path, separator=separator)
     return path
 
 
@@ -27,4 +27,25 @@ def write_csv(frame: pl.LazyFrame, *, path: str) -> str:
 def write_parquet(frame: pl.LazyFrame, *, path: str) -> str:
     """Stream a frame to a Parquet file. Returns the written path."""
     frame.sink_parquet(path)
+    return path
+
+
+@node("sink.write_excel", "Sink")
+def write_excel(frame: pl.LazyFrame, *, path: str, sheet_name: str = "Sheet1") -> str:
+    """Write the table to an .xlsx file (one sheet). Collects the table in memory."""
+    frame.collect().write_excel(path, worksheet=sheet_name)
+    return path
+
+
+@node("sink.write_ods", "Sink")
+def write_ods(frame: pl.LazyFrame, *, path: str, sheet_name: str = "Sheet1") -> str:
+    """Write the table to an OpenDocument spreadsheet (.ods). Collects the table in memory."""
+    frame.collect().to_pandas().to_excel(path, engine="odf", sheet_name=sheet_name, index=False)
+    return path
+
+
+@node("sink.write_ndjson", "Sink")
+def write_ndjson(frame: pl.LazyFrame, *, path: str) -> str:
+    """Stream a frame to a newline-delimited JSON file (one object per row)."""
+    frame.sink_ndjson(path)
     return path

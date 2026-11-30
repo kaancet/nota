@@ -21,7 +21,7 @@ def test_eager_families_hidden_but_runnable():
     shown = {e["kind"] for e in manifest("all")}
     assert not any(k.startswith(("DataFrame.", "Series.")) for k in shown)
     assert "DataFrame.to_pandas" not in shown
-    assert "DataFrame.filter" in REGISTRY        # hidden from palette, still executable
+    assert "DataFrame.filter" in REGISTRY  # hidden from palette, still executable
 
 
 def test_catalog_groups_by_category():
@@ -32,12 +32,12 @@ def test_catalog_groups_by_category():
 
 def test_aliases_on_manifest():
     m = {e["kind"]: e for e in manifest("common")}
-    assert "distinct" in m["simple.remove_duplicates"]["aliases"]   # synonym search data
-    assert "aliases" not in m["source.sample"]              # a node with no synonyms: no key
+    assert "distinct" in m["simple.remove_duplicates"]["aliases"]  # synonym search data
+    assert "aliases" not in m["source.sample"]  # a node with no synonyms: no key
 
 
 def test_manifest_enrichment():
-    m = {e["kind"]: e for e in manifest("all")}   # reflected LazyFrame ops are advanced tier now
+    m = {e["kind"]: e for e in manifest("all")}  # reflected LazyFrame ops are advanced tier now
     # #5 examples + doc_url derived from the reflected member
     f = m["LazyFrame.filter"]
     assert f["doc_url"].endswith("polars.LazyFrame.filter.html")
@@ -48,6 +48,14 @@ def test_manifest_enrichment():
     how = next(p for p in m["LazyFrame.join"]["params"] if p["name"] == "how")
     assert "inner" in how["choices"] and "cross" in how["choices"]
     mode = next(p for p in m["Expr.round"]["params"] if p["name"] == "mode")
-    assert mode["choices"] == ["half_to_even", "half_away_from_zero"]   # RoundMode = Literal[...]
+    assert mode["choices"] == ["half_to_even", "half_away_from_zero"]  # RoundMode = Literal[...]
     # custom nodes have no polars doc URL
     assert m["sink.preview"]["doc_url"] is None
+
+
+def test_promoted_write_nodes_are_in_the_palette():
+    from nota.server import handle
+
+    m = handle({"id": 1, "method": "get_manifest", "params": {"tier": "common"}})["result"]
+    kinds = {e["kind"] for e in m}
+    assert {"sink.write_csv", "sink.write_parquet"} <= kinds
