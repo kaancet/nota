@@ -1,11 +1,15 @@
 import glob
 import json
+import os
 import subprocess
 import sys
 
 from nota.cli import nota_to_graph_doc
 
-p = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+exe = (
+    os.path.abspath(sys.argv[1]) if os.path.isfile(sys.argv[1]) else sys.argv[1]
+)  # relative exe path: resolve it (Windows)
+p = subprocess.Popen([exe, *sys.argv[2:]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 
 
 def rpc(i, method, params):
@@ -17,7 +21,9 @@ def rpc(i, method, params):
 print("manifest kinds:", len(rpc(1, "get_manifest", {"tier": "all"})["result"]))
 bad = 0
 for i, f in enumerate(sorted(glob.glob("examples/**/*.nota", recursive=True)), 2):
-    res = rpc(i, "run_graph", {"graph": nota_to_graph_doc(json.load(open(f))), "n": 20}).get("result", {})
+    res = rpc(i, "run_graph", {"graph": nota_to_graph_doc(json.load(open(f, encoding="utf-8"))), "n": 20}).get(
+        "result", {}
+    )
     nodes = res.get("nodes", res)
     errs = [k for k, v in nodes.items() if isinstance(v, dict) and "error" in v]
     bad += bool(errs)
