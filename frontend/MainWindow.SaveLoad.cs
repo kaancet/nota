@@ -126,7 +126,7 @@ public partial class MainWindow : Window
         string dir = System.IO.Directory.Exists(repoExamples)
             ? repoExamples
             : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nota", "examples");
-        System.IO.Directory.CreateDirectory(dir);
+        if (!System.IO.Directory.Exists(dir)) System.IO.Directory.CreateDirectory(dir);
         IStorageFolder? start = await top.StorageProvider.TryGetFolderFromPathAsync(dir);
         IReadOnlyList<IStorageFile> files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {

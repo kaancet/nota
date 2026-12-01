@@ -169,7 +169,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            JsonElement response = BackendRequest("server_info", null, TimeSpan.FromSeconds(30)) ?? default;
+            JsonElement response = BackendRequest("server_info", null, TimeSpan.FromSeconds(90)) ?? default;
             string? version = response
                 .GetProperty("result")
                 .GetProperty("protocol_version")
