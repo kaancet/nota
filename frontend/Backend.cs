@@ -13,16 +13,16 @@ public class Backend : IDisposable
     private readonly Process _process;
     private readonly StreamWriter? _errLog;   // backend stderr -> a log file, so a crash is diagnosable
 
-    public string RepoDir { get; }   // where pyproject.toml lives -> examples/, docs/ resolve against it
+    public string RepoDir { get; }   // working dir of the backend: the repo in dev, the app folder when packaged; examples/ resolves against it
 
     public Backend()
     {
-        var (python, repo) = Resolve();
+        var (python, repo, frozen) = Resolve();
         RepoDir = repo;
         var startInfo = new ProcessStartInfo
         {
             FileName = python,
-            Arguments = "-m nota.server",
+            Arguments = frozen ? "" : "-m nota.server",
             WorkingDirectory = repo,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
@@ -45,15 +45,23 @@ public class Backend : IDisposable
         _process.BeginErrorReadLine();
     }
 
-    private static (string python, string repo) Resolve()
+    private static (string python, string repo, bool Frozen) Resolve()
     {
         // 1. env vars override everything
         string? envPy = Environment.GetEnvironmentVariable("NOTA_PYTHON");
         string? envRepo = Environment.GetEnvironmentVariable("NOTA_REPO");
         if (envPy != null && envRepo != null)
-            return (envPy, envRepo);
+            return (envPy, envRepo, false);
 
-        // 2. walk up from the exe dir to find pyproject.toml
+        
+        // 2. packaged app: a frozen backend sits in backend/ next to the exe; examples/ sits beside it too
+        string bundled = Path.Combine(AppContext.BaseDirectory, "backend",
+            OperatingSystem.IsWindows() ? "nota-server.exe" : "nota-server");
+        if (File.Exists(bundled))
+            return (bundled, AppContext.BaseDirectory, true);
+
+        
+        // 3. dev: walk up from the exe dir to find pyproject.toml
         string? repo = envRepo;
         if (repo == null)
         {
@@ -78,7 +86,7 @@ public class Backend : IDisposable
         if (!File.Exists(python))
             throw new InvalidOperationException($"python not found at {python}. Set NOTA_PYTHON env var.");
 
-        return (python, repo);
+        return (python, repo, false);
     }
 
 
