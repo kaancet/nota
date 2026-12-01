@@ -45,6 +45,27 @@ public class Backend : IDisposable
         _process.BeginErrorReadLine();
     }
 
+    // A packaged app must not use its own folder as the working dir: relative output paths (sink nodes) would
+    // write into the signed bundle, or fail on a read-only (translocated) one. Use ~/Nota instead, seeded with
+    // the bundled examples/ (refreshed every launch -- save your own work elsewhere).
+    private static string Workspace(string root)
+    {
+        try
+        {
+            string ws = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Nota");
+            CopyDir(Path.Combine(root, "examples"), Path.Combine(ws, "examples"));
+            return ws;
+        }
+        catch { return root; }   // unwritable home: fall back to the old behaviour
+    }
+
+    private static void CopyDir(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (string f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+        foreach (string d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
+    }
+
     private static (string python, string repo, bool Frozen) Resolve()
     {
         // 1. env vars override everything
