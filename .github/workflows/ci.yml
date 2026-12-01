@@ -1,0 +1,79 @@
+name: ci
+
+on:
+  push:
+    branches: [main, packaging]   # ponytail: drop 'packaging' once this lives on main
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { enable-cache: true }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "9.0.x" }
+      - run: uv sync --python 3.10 --frozen --extra dev --extra viz --extra io
+      - run: uv run --no-sync pytest -q
+      - run: dotnet build frontend -c Release
+
+  package-macos:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: macos-14   # Apple Silicon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { enable-cache: true }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "9.0.x" }
+      - run: uv sync --python 3.10 --frozen --extra viz --extra io
+      - run: uv pip install "pyinstaller>=6,<7"
+      - run: bash scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nota-macos-arm64
+          path: dist/Nota-macos-arm64.zip
+          retention-days: 14
+
+  package-windows:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest   # x64; runs on Windows-on-ARM through emulation
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { enable-cache: true }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "9.0.x" }
+      - run: uv sync --python 3.10 --frozen --extra viz --extra io
+      - run: uv pip install "pyinstaller>=6,<7"
+      - run: bash scripts/package-windows.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nota-windows-x64
+          path: dist/Nota-windows-x64.zip
+          retention-days: 14
+
+  release:
+    needs: [package-macos, package-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
