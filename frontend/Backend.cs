@@ -54,11 +54,15 @@ public class Backend : IDisposable
             return (envPy, envRepo, false);
 
         
-        // 2. packaged app: a frozen backend sits in backend/ next to the exe; examples/ sits beside it too
-        string bundled = Path.Combine(AppContext.BaseDirectory, "backend",
-            OperatingSystem.IsWindows() ? "nota-server.exe" : "nota-server");
-        if (File.Exists(bundled))
-            return (bundled, AppContext.BaseDirectory, true);
+        // 2. packaged app: a frozen backend in backend/, with examples/ beside it. The root is next to the
+        //    exe (Windows/Linux folder) or in ../Resources (macOS .app keeps code in MacOS, data in Resources)
+        string exeName = OperatingSystem.IsWindows() ? "nota-server.exe" : "nota-server";
+        foreach (string root in new[] { AppContext.BaseDirectory, Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources")) })
+        {
+            string bundled = Path.Combine(root, "backend", exeName);
+            if (File.Exists(bundled))
+                return (bundled, Workspace(root), true);
+        }
 
         
         // 3. dev: walk up from the exe dir to find pyproject.toml
