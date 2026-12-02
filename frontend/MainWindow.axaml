@@ -109,16 +109,7 @@
             <GridSplitter Grid.Row="1" Background="{DynamicResource NotaSplitter}" HorizontalAlignment="Stretch"/>
             <Border Grid.Row="2" Background="{DynamicResource NotaSurface}">
                 <Grid Margin="8" RowDefinitions="Auto,*">
-                    <DockPanel Grid.Row="0">
-                        <!-- shown only for table results (RefreshOutput) -->
-                        <StackPanel x:Name="ExportBar" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" IsVisible="False">
-                            <TextBlock Text="uses the graph as of last Run" FontSize="11" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource NotaSubtext}"/>
-                            <Button Content="Copy" FontSize="11" Padding="8,2" Click="OnCopyTable"/>
-                            <Button Content="Save…" FontSize="11" Padding="8,2" Click="OnSaveTable"/>
-                        </StackPanel>
-                        <TextBlock Text="Output" FontWeight="Bold" VerticalAlignment="Center"/>
-                    </DockPanel>
+                    <TextBlock Text="Output" FontWeight="Bold" VerticalAlignment="Center"/>
                     <ContentControl Grid.Row="1" x:Name="OutputArea">
                         <TextBlock Text="(Run the graph, then click a node)" Foreground="{DynamicResource NotaSubtext}"/>
                     </ContentControl>
