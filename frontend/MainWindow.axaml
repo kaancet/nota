@@ -74,7 +74,9 @@
     </NativeMenu.Menu>
 
     <!-- 5 columns: palette | splitter | center | splitter | info -->
-    <Grid ColumnDefinitions="250,4,*,4,280">
+    <DockPanel>
+    <NativeMenuBar DockPanel.Dock="Top"/> <!-- NativeMenuBar draws the NativeMenu inside the window -->
+    <Grid ColumnDefinitions="250,3,*,3,280">
 
         <!-- ============ LEFT: palette ============ -->
         <!-- rows: title, status, run, search, list (* = fills the rest) -->
@@ -94,7 +96,7 @@
         <GridSplitter Grid.Column="1" Background="{DynamicResource NotaSplitter}"/>
 
         <!-- ============ CENTER: canvas over output table ============ -->
-        <Grid Grid.Column="2" RowDefinitions="*,4,220">
+        <Grid Grid.Column="2" RowDefinitions="*,3,220">
             <Border Grid.Row="0" x:Name="CanvasViewport" Background="{DynamicResource NotaCanvas}" ClipToBounds="True">
                 <Grid>
                     <Canvas x:Name="NodeCanvas" Background="Transparent" Focusable="True"/>
@@ -107,7 +109,16 @@
             <GridSplitter Grid.Row="1" Background="{DynamicResource NotaSplitter}" HorizontalAlignment="Stretch"/>
             <Border Grid.Row="2" Background="{DynamicResource NotaSurface}">
                 <Grid Margin="8" RowDefinitions="Auto,*">
-                    <TextBlock Grid.Row="0" Text="Output" FontWeight="Bold"/>
+                    <DockPanel Grid.Row="0">
+                        <!-- shown only for table results (RefreshOutput) -->
+                        <StackPanel x:Name="ExportBar" DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6" IsVisible="False">
+                            <TextBlock Text="uses the graph as of last Run" FontSize="11" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource NotaSubtext}"/>
+                            <Button Content="Copy" FontSize="11" Padding="8,2" Click="OnCopyTable"/>
+                            <Button Content="Save…" FontSize="11" Padding="8,2" Click="OnSaveTable"/>
+                        </StackPanel>
+                        <TextBlock Text="Output" FontWeight="Bold" VerticalAlignment="Center"/>
+                    </DockPanel>
                     <ContentControl Grid.Row="1" x:Name="OutputArea">
                         <TextBlock Text="(Run the graph, then click a node)" Foreground="{DynamicResource NotaSubtext}"/>
                     </ContentControl>
@@ -132,4 +143,5 @@
         </Border>
 
     </Grid>
+    </DockPanel>
 </Window>
