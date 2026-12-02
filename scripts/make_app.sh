@@ -7,7 +7,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$REPO/Nota.app"
 DOTNET="$(command -v dotnet)"
-LOGO="$REPO/frontend/Assets/logo.png"
+LOGO="$REPO/frontend/Assets/logo-mac.png"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
