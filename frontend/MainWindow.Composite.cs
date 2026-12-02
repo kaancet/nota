@@ -33,7 +33,7 @@ public partial class MainWindow : Window
     private async void OnGroupNodes(object? sender, EventArgs e)
     {
         List<NodeInstance> sel = _selNodes.Select(b => b.Tag as NodeInstance).OfType<NodeInstance>().ToList();
-        if (sel.Count == 0) { StatusText.Text = "group: select one or more nodes first"; return; }
+        if (sel.Count == 0) { SetStatus("group: select one or more nodes first", StatusKind.Warning); return; }
         var S = new HashSet<string>(sel.Select(n => n.Id));
 
         // distinct (source, out) leaving the selection
@@ -49,9 +49,9 @@ public partial class MainWindow : Window
         }
         if (output is null)
         {
-            StatusText.Text = outward.Count > 1
+            SetStatus(outward.Count > 1
                 ? "group: more than one output leaves the selection (v1 supports one)"
-                : "group: no single output found — select a pipeline with exactly one result";
+                : "group: no single output found — select a pipeline with exactly one result", StatusKind.Warning);
             return;
         }
 
@@ -148,16 +148,16 @@ public partial class MainWindow : Window
             JsonElement resp = cr.Value;
             if (resp.TryGetProperty("error", out JsonElement err))
             {
-                StatusText.Text = $"group error: {err.GetProperty("message").GetString()}";
+                SetStatus($"group error: {err.GetProperty("message").GetString()}", StatusKind.Error);
                 return;
             }
             NodeType t = ParseNodeType(resp.GetProperty("result"));
             _allTypes.RemoveAll(x => x.Kind == t.Kind);   // re-group replaces
             _allTypes.Add(t);
             RebuildPalette(SearchBox.Text ?? "");
-            StatusText.Text = $"created {t.Label} · palette › User generated";
+            SetStatus($"created {t.Label} · palette › User generated", StatusKind.Success);
         }
-        catch (Exception ex) { StatusText.Text = $"group error: {ex.Message}"; }
+        catch (Exception ex) { SetStatus($"group error: {ex.Message}", StatusKind.Error); }
     }
 
     // a key not already in `taken` (append _2, _3, … on collision)

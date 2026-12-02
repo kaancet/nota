@@ -58,9 +58,9 @@ public partial class MainWindow : Window
         {
             await using Stream stream = await file.OpenWriteAsync();
             await JsonSerializer.SerializeAsync(stream, doc, SaveOpts);
-            StatusText.Text = $"saved · {_nodes.Count} nodes → {file.Name}";
+            SetStatus($"saved · {_nodes.Count} nodes → {file.Name}", StatusKind.Success);
         }
-        catch (Exception ex) { StatusText.Text = $"save error: {ex.Message}"; }
+        catch (Exception ex) { SetStatus($"save error: {ex.Message}", StatusKind.Error); }
     }
 
     // Edit > Import Python Function as Node: pick a .py, register it in the backend, add to the palette
@@ -83,16 +83,16 @@ public partial class MainWindow : Window
             JsonElement resp = ir.Value;
             if (resp.TryGetProperty("error", out JsonElement err))
             {
-                StatusText.Text = $"import error: {err.GetProperty("message").GetString()}";
+                SetStatus($"import error: {err.GetProperty("message").GetString()}", StatusKind.Error);
                 return;
             }
             NodeType t = ParseNodeType(resp.GetProperty("result"));
             _allTypes.RemoveAll(x => x.Kind == t.Kind);   // re-import replaces the old version
             _allTypes.Add(t);
             RebuildPalette(SearchBox.Text ?? "");
-            StatusText.Text = $"imported {t.Label}";
+            SetStatus($"imported {t.Label}", StatusKind.Success);
         }
-        catch (Exception ex) { StatusText.Text = $"import error: {ex.Message}"; }
+        catch (Exception ex) { SetStatus($"import error: {ex.Message}", StatusKind.Error); }
     }
 
     private async void OnLoad(object? sender, EventArgs e)   // NativeMenuItem.Click -> EventHandler
@@ -113,7 +113,7 @@ public partial class MainWindow : Window
                 json = await reader.ReadToEndAsync();
             LoadGraph(json);
         }
-        catch (Exception ex) { StatusText.Text = $"load error: {ex.Message}"; }
+        catch (Exception ex) { SetStatus($"load error: {ex.Message}", StatusKind.Error); }
     }
 
     // File > Load Example: open the picker in ~/.nota/examples (created if absent), then load like any .nota
@@ -142,14 +142,14 @@ public partial class MainWindow : Window
                 json = await reader.ReadToEndAsync();
             LoadGraph(json);
         }
-        catch (Exception ex) { StatusText.Text = $"load error: {ex.Message}"; }
+        catch (Exception ex) { SetStatus($"load error: {ex.Message}", StatusKind.Error); }
     }
 
     // rebuild the canvas from a saved document: nodes at their positions, params restored, re-wired.
     private void LoadGraph(string json)
     {
         SavedGraph? doc = JsonSerializer.Deserialize<SavedGraph>(json);
-        if (doc is null) { StatusText.Text = "load error: empty file"; return; }
+        if (doc is null) { SetStatus("load error: empty file", StatusKind.Error); return; }
 
         if (!_restoring) { _undo.Clear(); _redo.Clear(); _colTypes.Clear(); }   // a fresh user load starts a new history
         ClearGraph();
@@ -186,9 +186,8 @@ public partial class MainWindow : Window
                 _boxColorIdx = Math.Max(_boxColorIdx, sb.colorIdx + 1);
             }
         }
-        StatusText.Text = skipped == 0
-            ? $"loaded · {_nodes.Count} nodes"
-            : $"loaded · {_nodes.Count} nodes ({skipped} unknown skipped)";
+        if (skipped == 0) SetStatus($"loaded · {_nodes.Count} nodes", StatusKind.Success);
+        else SetStatus($"loaded · {_nodes.Count} nodes ({skipped} unknown skipped)", StatusKind.Warning);
     }
 
     // wipe the canvas + graph state (used before a load)

@@ -127,7 +127,7 @@ public partial class MainWindow : Window
             && p.TryGetProperty("html", out JsonElement h) && h.ValueKind == JsonValueKind.String)
             OpenHtml(h.GetString()!);
         else
-            StatusText.Text = "run the graph first";
+            SetStatus("run the graph first", StatusKind.Warning);
     }
 
     // write the standalone HTML to a temp file and open it in the default browser (a pop-out window)

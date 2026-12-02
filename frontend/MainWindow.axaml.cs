@@ -150,7 +150,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"backend failed: {ex.Message}";
+            SetStatus($"backend failed: {ex.Message}", StatusKind.Error);
             RunButton.IsEnabled = false;
             return;
         }
@@ -160,7 +160,7 @@ public partial class MainWindow : Window
 
     private JsonElement? BackendRequest(string method, object? parameters = null, TimeSpan? timeout = null)
     {
-        if (_backend is null) { StatusText.Text = "backend not connected"; return null; }
+        if (_backend is null) { SetStatus("backend not connected", StatusKind.Error); return null; }
         return _backend.Request(method, parameters, timeout);
     }
 
@@ -178,17 +178,17 @@ public partial class MainWindow : Window
             string major = (version ?? "").Split('.')[0];
             if (major != ProtocolMajor)
             {
-                StatusText.Text = $"protocol mismatch (server {version}, app {ProtocolMajor}) — update";
+                SetStatus($"protocol mismatch (server {version}, app {ProtocolMajor}) — update", StatusKind.Error);
                 RunButton.IsEnabled = false;   // stale protocol -> disable Run rather than send bad requests
             }
             else
             {
-                StatusText.Text = $"connected — protocol {version}";
+                SetStatus($"connected — protocol {version}", StatusKind.Success);
             }
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"backend error: {ex.Message}";
+            SetStatus($"backend error: {ex.Message}", StatusKind.Error);
         }
     }
 
@@ -227,7 +227,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"manifest error: {ex.Message}";
+            SetStatus($"manifest error: {ex.Message}", StatusKind.Error);
         }
     }
 

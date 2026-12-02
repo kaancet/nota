@@ -53,7 +53,7 @@ public partial class MainWindow : Window
             sw.Stop();
             if (resp.TryGetProperty("error", out JsonElement topErr))   // whole request failed (e.g. cycle)
             {
-                StatusText.Text = $"run error: {topErr.GetProperty("message").GetString()}";
+                SetStatus($"run error: {topErr.GetProperty("message").GetString()}", StatusKind.Error);
                 return;
             }
 
@@ -70,16 +70,20 @@ public partial class MainWindow : Window
             }
 
             long total = sw.ElapsedMilliseconds;   // wall-clock for the whole run (backend ms is per-node compute)
-            StatusText.Text = errors == 0
-                ? $"ran ✓ · {_results.Count} nodes · {total} ms"
-                : $"ran · {errors} error(s) · {total} ms" + (slowestMs >= 0 ? $" · slowest: {slowest} {slowestMs} ms" : "");
+            int warnings = _results.Values.Sum(WarningCount);
+            if (errors > 0)
+                SetStatus($"ran · {errors} error(s) · {total} ms" + (slowestMs >= 0 ? $" · slowest: {slowest} {slowestMs} ms" : ""), StatusKind.Error);
+            else if (warnings > 0)
+                SetStatus($"ran ✓ · {_results.Count} nodes · {warnings} warning(s) · {total} ms", StatusKind.Warning);
+            else
+                SetStatus($"ran ✓ · {_results.Count} nodes · {total} ms", StatusKind.Success);
             RefreshChipTypes();    // column chips: dtypes follow the new schemas
             RefreshHighlights();   // red/amber failed nodes
             RefreshOutput();       // update the output panel for whatever's selected
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"run error: {ex.Message}";
+            SetStatus($"run error: {ex.Message}", StatusKind.Error);
         }
     }
 
@@ -87,7 +91,7 @@ public partial class MainWindow : Window
     private void OnRunToNode(object? sender, EventArgs e)
     {
         NodeInstance? only = SoleNode();
-        if (only is null) { StatusText.Text = "select one node to run to"; return; }
+        if (only is null) { SetStatus("select one node to run to", StatusKind.Warning); return; }
         RunToNode(only);
     }
 
@@ -102,23 +106,27 @@ public partial class MainWindow : Window
             JsonElement resp = rr.Value;
             if (resp.TryGetProperty("error", out JsonElement topErr))
             {
-                StatusText.Text = $"run error: {topErr.GetProperty("message").GetString()}";
+                SetStatus($"run error: {topErr.GetProperty("message").GetString()}", StatusKind.Error);
                 return;
             }
             JsonElement payload = resp.GetProperty("result");
             _results = new Dictionary<string, JsonElement> { [only.Id] = payload.Clone() };   // only this node; no stale others
             _lastRunDoc = doc;
             double ms = payload.TryGetProperty("ms", out JsonElement m) && m.ValueKind == JsonValueKind.Number ? m.GetDouble() : 0;
-            StatusText.Text = payload.TryGetProperty("error", out _)
-                ? $"ran to {only.Type.Label}: error"
-                : $"ran to {only.Type.Label} · {ms} ms";
+            int warnings = WarningCount(payload);
+            if (payload.TryGetProperty("error", out _))
+                SetStatus($"ran to {only.Type.Label}: error", StatusKind.Error);
+            else if (warnings > 0)
+                SetStatus($"ran to {only.Type.Label} · {warnings} warning(s) · {ms} ms", StatusKind.Warning);
+            else
+                SetStatus($"ran to {only.Type.Label} · {ms} ms", StatusKind.Success);
             RefreshChipTypes();
             RefreshHighlights();
             RefreshOutput();
         }
         catch (Exception ex)
         {
-            StatusText.Text = $"run error: {ex.Message}";
+            SetStatus($"run error: {ex.Message}", StatusKind.Error);
         }
     }
 

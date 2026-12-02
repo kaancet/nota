@@ -40,11 +40,11 @@ public partial class MainWindow : Window
         }
         NodeType? src = _allTypes.FirstOrDefault(t => t.Kind == "source.auto");
         NodeType? prof = _allTypes.FirstOrDefault(t => t.Kind == "stats.profile");
-        if (src is null || prof is null) { StatusText.Text = "backend lacks source.auto / stats.profile"; return; }
+        if (src is null || prof is null) { SetStatus("backend lacks source.auto / stats.profile", StatusKind.Error); return; }
 
         var ok = list.Where(p => DataExts.Contains(System.IO.Path.GetExtension(p).ToLowerInvariant())).ToList();
         foreach (string bad in list.Except(ok))
-            StatusText.Text = $"unsupported file type: {System.IO.Path.GetExtension(bad)}";
+            SetStatus($"unsupported file type: {System.IO.Path.GetExtension(bad)}", StatusKind.Warning);
         if (ok.Count == 0) return;
 
         Snapshot();   // one undo step for the whole drop

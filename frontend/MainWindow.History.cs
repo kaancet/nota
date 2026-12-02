@@ -48,7 +48,7 @@ public partial class MainWindow : Window
 
     private void Undo()
     {
-        if (_undo.Count == 0) { StatusText.Text = "nothing to undo"; return; }
+        if (_undo.Count == 0) { SetStatus("nothing to undo", StatusKind.Neutral); return; }
         _redo.Add(SerializeGraph());
         string snap = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
@@ -59,7 +59,7 @@ public partial class MainWindow : Window
 
     private void Redo()
     {
-        if (_redo.Count == 0) { StatusText.Text = "nothing to redo"; return; }
+        if (_redo.Count == 0) { SetStatus("nothing to redo", StatusKind.Neutral); return; }
         _undo.Add(SerializeGraph());
         string snap = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
@@ -108,7 +108,7 @@ public partial class MainWindow : Window
         var data = new DataTransfer();
         data.Add(DataTransferItem.Create(ClipFormat, JsonSerializer.Serialize(new ClipDoc(1, nodes, edges))));
         await top.Clipboard.SetDataAsync(data);
-        StatusText.Text = $"copied {nodes.Count} node(s)";
+        SetStatus($"copied {nodes.Count} node(s)", StatusKind.Success);
     }
 
     private async void OnPaste(object? sender, EventArgs e)
@@ -147,6 +147,6 @@ public partial class MainWindow : Window
         ClearSelection();                                    // select the pasted nodes
         foreach (NodeInstance n in map.Values)
             if (NodeBox(n) is Border box) SelectNode(box, additive: true);
-        StatusText.Text = $"pasted {map.Count} node(s)";
+        SetStatus($"pasted {map.Count} node(s)", StatusKind.Success);
     }
 }

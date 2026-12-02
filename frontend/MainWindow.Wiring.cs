@@ -86,9 +86,9 @@ public partial class MainWindow : Window
                 AddWire(_wireSourceDot!, targetDot);
             }
             else
-                StatusText.Text = ReferenceEquals(_wireSource.Node, target.Node)
+                SetStatus(ReferenceEquals(_wireSource.Node, target.Node)
                     ? "can't connect a node to itself"
-                    : $"can't connect: {_wireSource.Port.Type} → '{target.Port.Name}' wants {target.Port.Type}";
+                    : $"can't connect: {_wireSource.Port.Type} → '{target.Port.Name}' wants {target.Port.Type}", StatusKind.Warning);
         }
 
         if (_wireHoverDot is not null) { SetPortHover(_wireHoverDot, false); _wireHoverDot = null; }

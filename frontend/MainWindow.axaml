@@ -76,19 +76,22 @@
     <!-- 5 columns: palette | splitter | center | splitter | info -->
     <DockPanel>
     <NativeMenuBar DockPanel.Dock="Top"/> <!-- NativeMenuBar draws the NativeMenu inside the window -->
+    <!-- status bar; text color is set by SetStatus -->
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource NotaSurface}" Padding="8,3"
+            BorderBrush="{DynamicResource NotaSplitter}" BorderThickness="0,1,0,0">
+        <TextBlock x:Name="StatusText" Text="starting…" FontSize="11" FontWeight="Bold" TextWrapping="Wrap"/>
+    </Border>
     <Grid ColumnDefinitions="250,3,*,3,280">
 
         <!-- ============ LEFT: palette ============ -->
-        <!-- rows: title, status, run, search, list (* = fills the rest) -->
-        <Grid Grid.Column="0" Margin="8" RowDefinitions="Auto,Auto,Auto,Auto,*">
-            <TextBlock Grid.Row="0" Text="Palette" FontWeight="Bold" FontSize="14"/>
-            <TextBlock Grid.Row="1" x:Name="StatusText" Text="starting…" FontSize="11" TextWrapping="Wrap"/>
-            <Button Grid.Row="2" x:Name="RunButton" Content="▶ Run" Click="OnRun"
+        <!-- rows: title, run, search, list (* = fills the rest) -->
+        <Grid Grid.Column="0" Margin="8" RowDefinitions="Auto,Auto,Auto,*">
+            <Button Grid.Row="1" x:Name="RunButton" Content="▶ Run" Click="OnRun"
                     Margin="0,6,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
-            <TextBox Grid.Row="3" x:Name="SearchBox" PlaceholderText="Search nodes…" FontSize="12"
+            <TextBox Grid.Row="2" x:Name="SearchBox" PlaceholderText="Search nodes…" FontSize="12"
                      Margin="0,6,0,0" TextChanged="OnSearchChanged"/>
             <!-- collapsible, color-coded category sections; nodes render as an Nx3 card grid. Built in RebuildPalette. -->
-            <ScrollViewer Grid.Row="4" Margin="0,6,0,0" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Row="3" Margin="0,6,0,0" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="PaletteList"/>
             </ScrollViewer>
         </Grid>

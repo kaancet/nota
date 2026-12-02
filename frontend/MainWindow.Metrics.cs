@@ -262,7 +262,7 @@ public partial class MainWindow : Window
                 List<MetricRow>? back = ParseMetrics(raw.Text, withWhere);
                 if (back is null)
                 {
-                    StatusText.Text = "metrics: can't show this text as rows (expected function(column) [where …] [as name])";
+                    SetStatus("metrics: can't show this text as rows (expected function(column) [where …] [as name])", StatusKind.Warning);
                     return;
                 }
                 rows.Clear();

@@ -47,7 +47,7 @@ public partial class MainWindow : Window
             if (clipboard is null || ExportTarget() is not { } target) return;
             JsonElement? r = BackendRequest("preview", new { graph = target.Graph, node_id = target.Id, n = CopyRowLimit });
             if (r is null) return;
-            if (ExportError(r.Value) is { } error) { StatusText.Text = $"copy error: {error}"; return; }
+            if (ExportError(r.Value) is { } error) { SetStatus($"copy error: {error}", StatusKind.Error); return; }
 
             JsonElement p = r.Value.GetProperty("result");
             var cols = p.GetProperty("columns").EnumerateArray().Select(c => c.GetString()!).ToList();
@@ -55,15 +55,15 @@ public partial class MainWindow : Window
             string? tooLarge = p.GetProperty("truncated").GetBoolean() ? $"{CopyRowLimit:N0} rows"
                 : totalCols > cols.Count ? $"{cols.Count} columns"
                 : null;
-            if (tooLarge is not null) { StatusText.Text = $"too large to copy (over {tooLarge}). Use Save…"; return; }
+            if (tooLarge is not null) { SetStatus($"too large to copy (over {tooLarge}). Use Save…", StatusKind.Warning); return; }
 
             var lines = new List<string> { string.Join('\t', cols) };
             lines.AddRange(p.GetProperty("rows").EnumerateArray()
                 .Select(row => string.Join('\t', row.EnumerateArray().Select(TsvCell))));
             await clipboard.SetTextAsync(string.Join('\n', lines));
-            StatusText.Text = $"copied {lines.Count - 1:N0} rows × {cols.Count} cols";
+            SetStatus($"copied {lines.Count - 1:N0} rows × {cols.Count} cols", StatusKind.Success);
         }
-        catch (Exception ex) { StatusText.Text = $"copy error: {ex.Message}"; }
+        catch (Exception ex) { SetStatus($"copy error: {ex.Message}", StatusKind.Error); }
     }
 
     // the backend writes the full result itself: a temporary write node on the last-run graph
@@ -89,7 +89,7 @@ public partial class MainWindow : Window
             string path = file.Path.LocalPath;
             if (IsGraphInput(target.Graph, path))
             {
-                StatusText.Text = "save refused: the graph reads that file. Pick another name.";
+                SetStatus("save refused: the graph reads that file. Pick another name.", StatusKind.Warning);
                 return;
             }
             string kind = path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) ? "sink.write_excel" : "sink.write_csv";
@@ -97,9 +97,10 @@ public partial class MainWindow : Window
             nodes.Add(new { id = "__export", kind, @params = new { path }, inputs = new { frame = new[] { new[] { target.Id, "out" } } } });
             JsonElement? r = BackendRequest("preview", new { graph = new { nodes }, node_id = "__export" });
             if (r is null) return;
-            StatusText.Text = ExportError(r.Value) is { } error ? $"save error: {error}" : $"saved → {file.Name}";
+            if (ExportError(r.Value) is { } error) SetStatus($"save error: {error}", StatusKind.Error);
+            else SetStatus($"saved → {file.Name}", StatusKind.Success);
         }
-        catch (Exception ex) { StatusText.Text = $"save error: {ex.Message}"; }
+        catch (Exception ex) { SetStatus($"save error: {ex.Message}", StatusKind.Error); }
     }
 
     // Never write over an input: scans are lazy, so writing onto the file being read destroys it.
