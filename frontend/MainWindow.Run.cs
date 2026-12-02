@@ -46,7 +46,8 @@ public partial class MainWindow : Window
         try
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            JsonElement? rr = BackendRequest("run_graph", new { graph = BuildGraphDoc() });
+            JsonElement doc = JsonSerializer.SerializeToElement(BuildGraphDoc());   // snapshot: params are mutable
+            JsonElement? rr = BackendRequest("run_graph", new { graph = doc });
             if (rr is null) return;
             JsonElement resp = rr.Value;
             sw.Stop();
@@ -57,6 +58,7 @@ public partial class MainWindow : Window
             }
 
             _results = new Dictionary<string, JsonElement>();
+            _lastRunDoc = doc;
             int errors = 0;
             double slowestMs = -1; string slowest = "";
             foreach (JsonProperty node in resp.GetProperty("result").EnumerateObject())
@@ -94,7 +96,8 @@ public partial class MainWindow : Window
     {
         try
         {
-            JsonElement? rr = BackendRequest("preview", new { graph = BuildGraphDoc(), node_id = only.Id });
+            JsonElement doc = JsonSerializer.SerializeToElement(BuildGraphDoc());
+            JsonElement? rr = BackendRequest("preview", new { graph = doc, node_id = only.Id });
             if (rr is null) return;
             JsonElement resp = rr.Value;
             if (resp.TryGetProperty("error", out JsonElement topErr))
@@ -104,6 +107,7 @@ public partial class MainWindow : Window
             }
             JsonElement payload = resp.GetProperty("result");
             _results = new Dictionary<string, JsonElement> { [only.Id] = payload.Clone() };   // only this node; no stale others
+            _lastRunDoc = doc;
             double ms = payload.TryGetProperty("ms", out JsonElement m) && m.ValueKind == JsonValueKind.Number ? m.GetDouble() : 0;
             StatusText.Text = payload.TryGetProperty("error", out _)
                 ? $"ran to {only.Type.Label}: error"

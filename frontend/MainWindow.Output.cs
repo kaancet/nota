@@ -31,7 +31,10 @@ public partial class MainWindow : Window
     private void RefreshOutput()
     {
         string? id = SoleNode()?.Id;
-        OutputArea.Content = id is not null && _results.TryGetValue(id, out JsonElement payload)
+        JsonElement payload = default;
+        bool ran = id is not null && _results.TryGetValue(id, out payload);
+        ExportBar.IsVisible = ran && payload.TryGetProperty("type", out JsonElement type) && type.GetString() == "frame";
+        OutputArea.Content = ran
             ? BuildOutput(payload)
             : new TextBlock { Text = "(Run the graph, then click a node)", Foreground = ThemeSubtext };
     }

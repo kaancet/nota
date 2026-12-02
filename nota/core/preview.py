@@ -9,6 +9,7 @@ head(n+1).collect() (fetch just enough to fill the grid + detect truncation).
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import polars as pl
@@ -16,6 +17,8 @@ import polars as pl
 
 def _cell(v: Any) -> Any:
     """Coerce one cell to something json.dumps can handle."""
+    if isinstance(v, float) and not math.isfinite(v):
+        return str(v)  # bare NaN/Infinity is not valid JSON -> the frontend cannot parse it
     if isinstance(v, (str, int, float, bool)) or v is None:
         return v
     if isinstance(v, (list, tuple)):

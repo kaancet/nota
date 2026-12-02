@@ -1,5 +1,7 @@
 """Regression tests -- each encodes a real bug already hit, so it can't return."""
 
+import json
+
 import polars as pl
 import pytest
 from helpers import preview_of
@@ -41,3 +43,11 @@ def test_and_predicates_via_variadic():
     g.connect("src", "flt", "self")
     g.connect("flt", "pv")
     assert preview_of(g)["rows"] == [["b", 2]]   # 1 < v < 3 -> v==2 (row g="b")
+
+
+def test_preview_non_finite_floats_are_valid_json():
+    # bug: NaN/inf cells were emitted as bare NaN/Infinity, which the C# JSON parser rejects
+    from nota.core.preview import preview
+    rows = preview(pl.LazyFrame({"v": [float("nan"), float("inf"), 1.5]}))["rows"]
+    json.dumps(rows, allow_nan=False)
+    assert rows == [["nan"], ["inf"], [1.5]]
