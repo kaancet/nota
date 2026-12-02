@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, packaging]   # ponytail: drop 'packaging' once this lives on main
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -63,8 +63,27 @@ jobs:
           path: dist/Nota-windows-x64.zip
           retention-days: 14
 
+  package-linux:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04   # x64; build glibc = oldest distro the result runs on
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with: { enable-cache: true }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "9.0.x" }
+      - run: uv sync --python 3.10 --frozen --extra viz --extra io
+      - run: uv pip install "pyinstaller>=6,<7"
+      - run: bash scripts/package-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nota-linux-x64
+          path: dist/Nota-linux-x64.tar.gz
+          retention-days: 14
+
   release:
-    needs: [package-macos, package-windows]
+    needs: [package-macos, package-windows, package-linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -74,6 +93,6 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/*.tar.gz --repo "$GITHUB_REPOSITORY" --generate-notes --draft
         env:
           GH_TOKEN: ${{ github.token }}
