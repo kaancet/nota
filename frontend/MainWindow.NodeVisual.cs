@@ -713,6 +713,15 @@ public partial class MainWindow : Window
             }
     }
 
+    // gestures are written "Cmd+..." (= Meta); off macOS that is the Windows key, so use Ctrl there
+    private void UseCtrlGestures()
+    {
+        if (OperatingSystem.IsMacOS()) return;
+        foreach (NativeMenuItem it in AllMenuItems(NativeMenu.GetMenu(this)))
+            if (it.Gesture is { } g && g.KeyModifiers.HasFlag(KeyModifiers.Meta))
+                it.Gesture = new KeyGesture(g.Key, (g.KeyModifiers & ~KeyModifiers.Meta) | KeyModifiers.Control);
+    }
+
     private static IEnumerable<NativeMenuItem> AllMenuItems(NativeMenu? menu)
     {
         if (menu is null) yield break;

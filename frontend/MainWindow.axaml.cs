@@ -118,6 +118,7 @@ public partial class MainWindow : Window
         SyncTheme();                                     // pull theme colors into the shared brushes
         ActualThemeVariantChanged += (_, _) => SyncTheme();   // recolor on Dark/Light/System change
         CacheThemeItems();
+        UseCtrlGestures();
         UpdateThemeChecks(Application.Current?.RequestedThemeVariant ?? ThemeVariant.Default);
 
         // zoom + pan: transform the canvas content; the viewport Border clips it (#10)
