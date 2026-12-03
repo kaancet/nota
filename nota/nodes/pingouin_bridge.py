@@ -16,12 +16,14 @@ from __future__ import annotations
 
 import inspect
 import logging
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, Callable  # noqa: UP035
 
 import polars as pl
 
 from nota.core.registry import REGISTRY, ParamSpec, PortSpec, _parse_numpydoc
+from nota.nodes.apa import apa_lines
 
 loggr = logging.getLogger(__name__)
 
@@ -47,6 +49,31 @@ CHOICES: dict[str, list[str]] = {
     "eftype": ["cohen", "hedges", "r", "pointbiserialr", "eta-square", "odds-ratio", "AUC", "CLES"],
     "effsize": ["none", "hedges", "cohen", "r", "eta-square", "odds-ratio", "AUC", "CLES"],
 }
+
+
+# params that take one column name or a list of them (two-way ANOVA etc.) -> "a, b" is split
+LIST_ARGS = {"between", "within", "covar"}
+
+CHI2_TABLES = ["stats", "observed", "expected"]
+
+
+def _split_names(name: str, value: Any, columns: Any) -> Any:
+    if name in LIST_ARGS and isinstance(value, str) and "," in value and value not in columns:
+        return [part.strip() for part in value.split(",") if part.strip()]
+    return value
+
+
+def _with_apa(name: str, res: Any, n: int | None = None) -> pl.LazyFrame:
+    """The result as a polars frame, with an `apa` column first when the test has an APA line."""
+    frame = _to_frame(res)
+    try:
+        lines = apa_lines(name, res, n)
+        if lines is None:
+            return frame
+        return frame.collect().insert_column(0, pl.Series("apa", lines, dtype=pl.String)).lazy()
+    except Exception as e:  # noqa: BLE001 -- never lose a test result over its summary line
+        warnings.warn(f"no APA line: {type(e).__name__}: {e}", stacklevel=2)
+        return frame
 
 
 def _to_frame(res: Any) -> pl.LazyFrame:
@@ -104,13 +131,32 @@ class PingouinSpec:
             v = params.get(name)
             return v is not None and v != ""
 
+        name = self.kind.split(".", 1)[1]
+        if name == "chi2_independence":
+            return self._chi2(pdf, {p.name: params[p.name] for p in self.params if use(p.name)})
         if self.data_style:
-            kw = {p.name: params[p.name] for p in self.params if use(p.name)}
+            kw = {p.name: _split_names(p.name, params[p.name], pdf.columns) for p in self.params if use(p.name)}
             res = self.fn(data=pdf, **kw)
         else:
             arrs = [pdf[params[a]] for a in self.array_args if use(a)]
             kw = {p.name: params[p.name] for p in self.params if p.name not in self.array_args and use(p.name)}
             res = self.fn(*arrs, **kw)
+        return _with_apa(name, res)
+
+    def _chi2(self, pdf: Any, kw: dict) -> pl.LazyFrame:
+        """chi2_independence returns three tables; the `table` param picks one."""
+        import pandas as pd
+
+        table = kw.pop("table", "stats")
+        if table not in CHI2_TABLES:
+            raise ValueError(f"table must be one of {CHI2_TABLES}")
+        expected, _, stats = self.fn(data=pdf, **kw)
+        x, y = kw["x"], kw["y"]
+        if table == "stats":
+            return _with_apa("chi2_independence", stats, n=len(pdf[[x, y]].dropna()))
+        # raw counts: pingouin's own "observed" table is Yates-adjusted for 2x2
+        res = pd.crosstab(pdf[x], pdf[y]) if table == "observed" else expected
+        res.columns = res.columns.astype(str)
         return _to_frame(res)
 
     def public(self) -> dict:
@@ -149,7 +195,11 @@ def _build(fn: Callable, name: str) -> PingouinSpec | None:
 
     if "data" in sig.parameters:  # data-style: data -> frame port
         params = [_pspec(p) for p in ps if p.name != "data"]
-        return _document(PingouinSpec(f"pg.{name}", fn, True, [], params, doc=doc), name)
+        spec = _document(PingouinSpec(f"pg.{name}", fn, True, [], params, doc=doc), name)
+        if name == "chi2_independence":
+            spec.params.append(ParamSpec("table", "str", "stats", False, choices=CHI2_TABLES))
+            spec.params[-1].doc = "Which result to output: test statistics, observed counts or expected counts."
+        return spec
 
     if name in ARRAY_ARGS:  # array-style: arrays -> column-name params
         array_args = ARRAY_ARGS[name]

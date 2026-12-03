@@ -250,7 +250,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        bool typing = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox;
+        bool typing = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is TextBox or SelectableTextBlock;
         // Cmd/Ctrl+Z undo, +Shift+Z redo, +C copy, +V paste -- but never while typing in a field
         if (!typing && Cmd(e))
         {

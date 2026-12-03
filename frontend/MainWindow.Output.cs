@@ -57,6 +57,7 @@ public partial class MainWindow : Window
         var dock = new DockPanel { LastChildFill = true };
         Control? header = BuildHeader(p);
         if (header is not null) { DockPanel.SetDock(header, Dock.Top); dock.Children.Add(header); }
+        if (BuildApaLines(p) is Control apa) { DockPanel.SetDock(apa, Dock.Top); dock.Children.Add(apa); }
         if (p.TryGetProperty("log", out JsonElement logEl) && logEl.ValueKind == JsonValueKind.String
             && !string.IsNullOrEmpty(logEl.GetString()))
         {
@@ -66,6 +67,22 @@ public partial class MainWindow : Window
         }
         dock.Children.Add(body);
         return dock;
+    }
+
+    // pg.* results carry an `apa` column -> show its lines as selectable text, ready to paste into a paper
+    private static Control? BuildApaLines(JsonElement p)
+    {
+        if (!p.TryGetProperty("columns", out JsonElement cols)) return null;
+        int i = cols.EnumerateArray().Select(c => c.GetString()).ToList().IndexOf("apa");
+        if (i < 0) return null;
+        var lines = p.GetProperty("rows").EnumerateArray()
+            .Select(row => row[i]).Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()).ToList();
+        return lines.Count == 0 ? null : new ScrollViewer
+        {
+            MaxHeight = 72,   // many pairwise lines scroll instead of squeezing the table out
+            Margin = new Thickness(2, 0, 0, 4),
+            Content = new SelectableTextBlock { Text = string.Join('\n', lines), Foreground = ThemeText, FontSize = 12, TextWrapping = TextWrapping.Wrap },
+        };
     }
 
     // one grey line: "N rows × M cols · first 50 shown · +K more columns hidden · 1.6 ms"
