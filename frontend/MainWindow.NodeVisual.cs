@@ -326,12 +326,14 @@ public partial class MainWindow : Window
 
         // a "path" param gets a Browse… button that opens the OS file picker
         bool isPath = p.Name is "path" or "preset";
-        if (isPath) field.MaxWidth = 130;   // cap the field: a long path scrolls inside it, never widens the node
+        field.Tag = p.Name;   // lets ReplaceSource find the path field
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions(isPath ? "Auto,*,Auto" : "Auto,*") };
         Grid.SetColumn(label, 0);
-        Grid.SetColumn(field, 1);
+        // a long path scrolls inside the field instead of widening the node, yet the field follows a resized node
+        Control cell = isPath ? new CappedWidth { Child = field } : field;
+        Grid.SetColumn(cell, 1);
         row.Children.Add(label);
-        row.Children.Add(field);
+        row.Children.Add(cell);
         if (isPath)
         {
             var browse = new Button
@@ -344,6 +346,18 @@ public partial class MainWindow : Window
             row.Children.Add(browse);
         }
         return row;
+    }
+
+    // asks for at most Cap px when the node sizes itself, but fills whatever width it is then given
+    private sealed class CappedWidth : Decorator
+    {
+        private const double Cap = 130;
+
+        protected override Size MeasureOverride(Size available)
+        {
+            Size wanted = base.MeasureOverride(available.WithWidth(Math.Min(available.Width, Cap)));
+            return wanted.WithWidth(Math.Min(wanted.Width, Cap));
+        }
     }
 
     // params that take free text but are NOT column names -> keep a plain textbox (no column dropdown)

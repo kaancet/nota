@@ -40,9 +40,10 @@ Open it in a text editor if you are curious. It is plain JSON: the nodes, their 
 
 ## 3. Re-run on February's file
 
-1. Click the **Read File** node. Its `path` box shows the January file.
-2. Replace the path with `…/study_feb.csv`. (Or paste the path of any file with the same columns.)
-3. **▶ Run** (⌘R).
+1. Drag `study_feb.csv` from Finder/Explorer **onto the Read File node**. Only its `path` changes. (Or use **File ▸ Replace Data File…**, or type the path into the node.)
+2. **▶ Run** (⌘R). Replacing the file does not run by itself, so Write nodes don't overwrite last month's output before you are ready.
+
+Dropping a file on empty canvas still creates new nodes. A node that reads one format (*Read CSV*, *Read Excel*, …) refuses other file types; *Read File* takes any supported one.
 
 | group | n | mean_score | mean_score_over_30 | rt_p90 |
 |---|---|---|---|---|
@@ -92,18 +93,29 @@ The CLI prints summaries, not tables. To write a table to disk, end the graph wi
 
 Its `separator` defaults to `,`; set it to `;` if your spreadsheet program expects semicolons (common in locales that write decimals with a comma). The same *Sink* category holds **Write Parquet**, **Write Excel**, **Write ODS** and **Write NDJSON** (one JSON object per line); [Tutorial 5](05-excel-workflow.md) uses Write Excel.
 
-### Swapping the input file from a script
+### Running it on new files
 
-There is no `--set path=…` option yet. Until there is, a one-line `sed` does the job, since the path is a plain string in the file:
+Give the file on the command line; the `.nota` stays as it is:
 
 ```bash
-for f in data/*.csv; do
-  sed "s|examples/tutorial/study_jan.csv|$f|" monthly.nota > /tmp/run.nota
-  nota run /tmp/run.nota || echo "failed: $f"
-done
+nota run monthly.nota --input study_feb.csv
 ```
 
-(Give *Write CSV* a path built the same way, or each run overwrites the previous output.)
+Several files run one after the other (a *batch*):
+
+```bash
+nota run monthly.nota --input data/*.csv
+```
+
+In a batch, each *Write* node's file gets the input's name appended (`summary.csv` becomes `summary_study_feb.csv`), so runs don't overwrite each other. A file that fails doesn't stop the rest; the exit code is `1` if any failed. Files written by Python nodes are not renamed.
+
+`--input` needs the pipeline to have exactly one file source. To change any parameter, or one of several sources, use `--set node.param=value` (repeatable). The node ids are the first column of the run output; a trailing `•` can be left out:
+
+```bash
+nota run monthly.nota --set n1.path=study_feb.csv --set n4.by=group
+```
+
+A misspelled node or parameter stops the command (exit code `2`) before anything runs.
 
 ## What you learned
 

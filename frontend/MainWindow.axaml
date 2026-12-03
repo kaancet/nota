@@ -18,6 +18,7 @@
                         <NativeMenuItem Header="Save…" Gesture="Cmd+S" Click="OnSave"/>
                         <NativeMenuItem Header="Load…" Gesture="Cmd+O" Click="OnLoad"/>
                         <NativeMenuItem Header="Open Data File…" Gesture="Cmd+Shift+O" Click="OnOpenDataFile"/>
+                        <NativeMenuItem Header="Replace Data File…" Click="OnReplaceDataFile"/>
                         <NativeMenuItem Header="Load Example…" Click="OnLoadExample"/>
                     </NativeMenu>
                 </NativeMenuItem.Menu>

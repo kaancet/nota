@@ -425,7 +425,12 @@ public partial class MainWindow : Window
         Point w = e.GetPosition(NodeCanvas);   // world space (through zoom/pan), like a marquee anchor
         if (e.DataTransfer.TryGetFiles() is { } dropped)   // files from Finder/Explorer -> data-first entry
         {
-            OpenDataFiles(dropped.Select(f => f.Path.LocalPath), w.X, w.Y);
+            List<string> paths = dropped.Select(f => f.Path.LocalPath).ToList();
+            // one data file dropped on a source node -> re-run setup; anything else -> new nodes
+            if (paths.Count == 1 && !paths[0].EndsWith(".nota", StringComparison.OrdinalIgnoreCase) && SourceAt(w) is { } source)
+                ReplaceSource(source, paths[0]);
+            else
+                OpenDataFiles(paths, w.X, w.Y);
             return;
         }
         if (e.DataTransfer.TryGetValue(NodeKindFormat) is not string kind) return;
