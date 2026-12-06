@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 200,
+      "params": {
+        "path": "examples/tutorial/study_jan.csv"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n4",
+      "kind": "stats.profile",
+      "x": 340,
+      "y": 0,
+      "params": {},
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "simple.remove_duplicates",
+      "x": 340,
+      "y": 300,
+      "params": {},
+      "collapsed": false
+    },
+    {
+      "id": "n3",
+      "kind": "simple.drop_missing",
+      "x": 640,
+      "y": 300,
+      "params": {
+        "columns": "score"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n5",
+      "kind": "simple.summarize",
+      "x": 940,
+      "y": 300,
+      "params": {
+        "by": "group",
+        "metrics": "n(), mean(score), sd(score), median(score), mean(rt_ms)"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n6",
+      "kind": "sink.plot.box",
+      "x": 1300,
+      "y": 300,
+      "params": {
+        "value": "score",
+        "by": "group",
+        "with_data": true,
+        "showmeans": true
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n7",
+      "kind": "sink.plot.hist1D",
+      "x": 1300,
+      "y": 740,
+      "params": {
+        "values": "score",
+        "bins": "5"
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n4",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n3",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n5",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n6",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n7",
+      "targetIn": "frame"
+    }
+  ],
+  "boxes": [
+    {
+      "x": 40,
+      "y": -150,
+      "w": 620,
+      "h": 100,
+      "name": "What does my data look like?\n40 made-up participants in two groups. Press Run, then click a node to see its table.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 660,
+      "y": 0,
+      "w": 340,
+      "h": 90,
+      "name": "Profile: types, missing values and ranges. The table has 41 rows for 40 subjects, and some scores are missing.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 340,
+      "y": 640,
+      "w": 640,
+      "h": 70,
+      "name": "Clean first (drop the duplicate row and rows without a score), then summarize each group.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1300,
+      "y": 170,
+      "w": 340,
+      "h": 110,
+      "name": "Spread of the scores in each group. The box is the middle 50%, the solid line the median, the dashed line the mean, and each dot one measurement.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1300,
+      "y": 630,
+      "w": 340,
+      "h": 90,
+      "name": "How the scores are distributed overall: how many fall in each 5-point band.",
+      "colorIdx": 0,
+      "type": "text"
+    }
+  ]
+}

@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 520,
+      "params": {
+        "path": "examples/data/training.csv"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "simple.filter_expression",
+      "x": 340,
+      "y": 520,
+      "params": {
+        "condition": "session = 5"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n3",
+      "kind": "simple.summarize",
+      "x": 680,
+      "y": -80,
+      "params": {
+        "by": "group",
+        "metrics": "n(), mean(score), sd(score), sem(score)"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n4",
+      "kind": "pg.normality",
+      "x": 680,
+      "y": 240,
+      "params": {
+        "dv": "score",
+        "group": "group"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n5",
+      "kind": "pg.homoscedasticity",
+      "x": 680,
+      "y": 480,
+      "params": {
+        "dv": "score",
+        "group": "group"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n6",
+      "kind": "pg.anova",
+      "x": 680,
+      "y": 720,
+      "params": {
+        "dv": "score",
+        "between": "group"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n7",
+      "kind": "pg.kruskal",
+      "x": 680,
+      "y": 1000,
+      "params": {
+        "dv": "score",
+        "between": "group"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n8",
+      "kind": "pg.pairwise_tests",
+      "x": 1060,
+      "y": 520,
+      "params": {
+        "dv": "score",
+        "between": "group",
+        "padjust": "holm"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n9",
+      "kind": "dict.build",
+      "x": 1500,
+      "y": -80,
+      "params": {
+        "entries": [
+          [
+            "linewidth",
+            0
+          ]
+        ]
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n10",
+      "kind": "sink.plot.errorbar",
+      "x": 1840,
+      "y": -80,
+      "params": {
+        "x": "group",
+        "y": "score_mean",
+        "yerr": "score_sem"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n11",
+      "kind": "sink.plot.box",
+      "x": 1840,
+      "y": 300,
+      "params": {
+        "value": "score",
+        "by": "group",
+        "with_data": true,
+        "showmeans": true
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n3",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n4",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n5",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n6",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n7",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n8",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n9",
+      "sourceOut": "out",
+      "targetId": "n10",
+      "targetIn": "overrides"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n10",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n11",
+      "targetIn": "frame"
+    }
+  ],
+  "boxes": [
+    {
+      "x": 40,
+      "y": 240,
+      "w": 560,
+      "h": 120,
+      "name": "Do three or more groups differ?\nScores in the last session for control, low and high training.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1060,
+      "y": 0,
+      "w": 360,
+      "h": 70,
+      "name": "Means and spread per group.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1060,
+      "y": 240,
+      "w": 360,
+      "h": 130,
+      "name": "Check assumptions. If the spreads differ clearly, use a Welch ANOVA (pg.welch_anova) instead of pg.anova.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 680,
+      "y": 1210,
+      "w": 340,
+      "h": 90,
+      "name": "ANOVA asks whether any group differs. Kruskal-Wallis is the rank-based alternative.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1420,
+      "y": 520,
+      "w": 340,
+      "h": 110,
+      "name": "Which pairs differ? p_corr is adjusted for running several comparisons (Holm).",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1500,
+      "y": 120,
+      "w": 300,
+      "h": 130,
+      "name": "Dict: linewidth = 0 hides the line the Error bar would draw between the group means (the groups are not a sequence).",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1840,
+      "y": 700,
+      "w": 300,
+      "h": 90,
+      "name": "The same data as boxes with every subject, to see the spread the means hide.",
+      "colorIdx": 0,
+      "type": "text"
+    }
+  ]
+}

@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 300,
+      "params": {
+        "path": "examples/data/training.csv"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "simple.filter_expression",
+      "x": 340,
+      "y": 300,
+      "params": {
+        "condition": "group = 'high' AND session IN (1, 5)"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n3",
+      "kind": "simple.long_to_wide",
+      "x": 660,
+      "y": 300,
+      "params": {
+        "index": "subject",
+        "names_from": "session",
+        "values_from": "score"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n4",
+      "kind": "simple.rename_columns",
+      "x": 980,
+      "y": 300,
+      "params": {
+        "mapping": "1 = before, 5 = after"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n5",
+      "kind": "simple.add_column",
+      "x": 1300,
+      "y": 300,
+      "params": {
+        "name": "difference",
+        "expression": "after - before"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n6",
+      "kind": "pg.normality",
+      "x": 1620,
+      "y": 0,
+      "params": {},
+      "collapsed": false
+    },
+    {
+      "id": "n7",
+      "kind": "pg.ttest",
+      "x": 1620,
+      "y": 300,
+      "params": {
+        "x": "after",
+        "y": "before",
+        "paired": true
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n8",
+      "kind": "pg.wilcoxon",
+      "x": 1620,
+      "y": 640,
+      "params": {
+        "x": "after",
+        "y": "before"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n9",
+      "kind": "sink.plot.line",
+      "x": 980,
+      "y": 700,
+      "params": {
+        "x": "before",
+        "y": "before"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n10",
+      "kind": "sink.plot.scatter",
+      "x": 1300,
+      "y": 700,
+      "params": {
+        "x": "before",
+        "y": "after"
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n3",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n4",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n4",
+      "sourceOut": "out",
+      "targetId": "n5",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n5",
+      "sourceOut": "out",
+      "targetId": "n6",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n5",
+      "sourceOut": "out",
+      "targetId": "n7",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n5",
+      "sourceOut": "out",
+      "targetId": "n8",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n5",
+      "sourceOut": "out",
+      "targetId": "n9",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n5",
+      "sourceOut": "out",
+      "targetId": "n10",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n9",
+      "sourceOut": "out",
+      "targetId": "n10",
+      "targetIn": "figure"
+    }
+  ],
+  "boxes": [
+    {
+      "x": 40,
+      "y": 0,
+      "w": 620,
+      "h": 120,
+      "name": "Did subjects change?\nScores of the 'high' training group in the first and last session. The same subjects are measured twice, so use a paired test.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 340,
+      "y": 520,
+      "w": 940,
+      "h": 90,
+      "name": "Keep one group and two sessions, make one row per subject, name the columns, and compute each subject's change.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1960,
+      "y": 0,
+      "w": 340,
+      "h": 100,
+      "name": "A paired t-test assumes the differences are roughly normal: read the 'difference' row.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1960,
+      "y": 300,
+      "w": 340,
+      "h": 90,
+      "name": "Paired t-test (paired is ticked). A positive t means 'after' is higher.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1960,
+      "y": 640,
+      "w": 340,
+      "h": 90,
+      "name": "Wilcoxon signed-rank: the alternative when the differences are far from normal.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 980,
+      "y": 1030,
+      "w": 620,
+      "h": 110,
+      "name": "One dot per subject. The line is 'no change': dots above it improved. The Scatter node draws on top of the Line, so open the plot on the Scatter node.",
+      "colorIdx": 0,
+      "type": "text"
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 300,
+      "params": {
+        "path": "examples/data/training.csv"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "simple.filter_expression",
+      "x": 340,
+      "y": 300,
+      "params": {
+        "condition": "group = 'high'"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n3",
+      "kind": "simple.summarize",
+      "x": 680,
+      "y": 0,
+      "params": {
+        "by": "session",
+        "metrics": "n(), mean(score), sem(score)"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n4",
+      "kind": "pg.rm_anova",
+      "x": 680,
+      "y": 300,
+      "params": {
+        "dv": "score",
+        "within": "session",
+        "subject": "subject"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n5",
+      "kind": "pg.pairwise_tests",
+      "x": 680,
+      "y": 640,
+      "params": {
+        "dv": "score",
+        "within": "session",
+        "subject": "subject",
+        "padjust": "holm"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n6",
+      "kind": "sink.plot.line",
+      "x": 1420,
+      "y": 0,
+      "params": {
+        "x": "session",
+        "y": "score_mean"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n7",
+      "kind": "sink.plot.errorbar",
+      "x": 1760,
+      "y": 0,
+      "params": {
+        "x": "session",
+        "y": "score_mean",
+        "yerr": "score_sem"
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n3",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n4",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n2",
+      "sourceOut": "out",
+      "targetId": "n5",
+      "targetIn": "data"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n6",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n3",
+      "sourceOut": "out",
+      "targetId": "n7",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n6",
+      "sourceOut": "out",
+      "targetId": "n7",
+      "targetIn": "figure"
+    }
+  ],
+  "boxes": [
+    {
+      "x": 40,
+      "y": 0,
+      "w": 560,
+      "h": 120,
+      "name": "Does performance change across sessions?\nThe 'high' training group over five sessions; every subject is in every session.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1040,
+      "y": 0,
+      "w": 340,
+      "h": 70,
+      "name": "Mean score per session.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1040,
+      "y": 300,
+      "w": 340,
+      "h": 150,
+      "name": "Repeated-measures ANOVA. If a p_GG value appears, the sphericity assumption is doubtful: report that corrected p too.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1040,
+      "y": 640,
+      "w": 340,
+      "h": 110,
+      "name": "Which sessions differ? Ten comparisons, so read p_corr (Holm), not the raw p.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 1420,
+      "y": 260,
+      "w": 600,
+      "h": 80,
+      "name": "Mean score per session with error bars (standard error). Open the plot on the Error bar node.",
+      "colorIdx": 0,
+      "type": "text"
+    }
+  ]
+}

@@ -132,13 +132,6 @@ nota run analysis.nota --json        # full results as JSON
 - `frontend/` Avalonia (.NET 9) desktop app
 - Tests: `uv sync --extra dev && .venv/bin/pytest` (see [tests/README.md](tests/README.md))
 
-## To do
-
-- Plots open as interactive HTML in your browser(bokeh, can save manually); static image export is not built yet.
-- Statistics nodes return the raw pingouin table; there is no APA-style summary or methods text yet.
-- Relative file paths in a `.nota` resolve from the app's working directory. Prefer *Open Data File* (stores an absolute path) for your own data.
-- Preview tables show the first 50 rows.
-
 ## License
 
 GPL-3.0, see [LICENSE](LICENSE).

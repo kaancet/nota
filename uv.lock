@@ -19,7 +19,7 @@ resolution-markers = [
 
 [[package]]
 name = "behaviz"
-version = "0.6.2"
+version = "0.6.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bokeh", version = "3.9.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -32,11 +32,10 @@ dependencies = [
     { name = "scipy", version = "1.15.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "seaborn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bf/15/e690b450c8eabbc66fc8af2d3614aba3ea7609b67a66e58f0ee49dd3c645/behaviz-0.6.2.tar.gz", hash = "sha256:d36a3c5aa26d84727f2f45d1e43e994aa812ab259ad51ac41bab81e8cf4c2826", size = 155720, upload-time = "2026-07-29T09:43:55.039Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2c/85/9f5f2cce6e57fcaf3c49c58a661171fd04f68a62d1241f04e011d1458f1c/behaviz-0.6.6.tar.gz", hash = "sha256:c20c8688e1457a369e086ec3f8e029356c238212ea586d4ff8529a70c4d9e6fb", size = 174325, upload-time = "2026-12-04T17:05:03.781Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7d/9b/18b02ee8e7ee43aa9c97ff5beb202f2c5051b97ccf7c883d8cbf3847e140/behaviz-0.6.2-py3-none-any.whl", hash = "sha256:d002b3bc5c899a1e5dbcbeaa89069efe5bf992acc48bc4d91344b6222a1becd6", size = 141051, upload-time = "2026-07-29T09:43:52.651Z" },
+    { url = "https://files.pythonhosted.org/packages/bc/e2/c91946daea1d5750545c7adf7df39f0057dc2e870a758919ecf2f7591ca7/behaviz-0.6.6-py3-none-any.whl", hash = "sha256:c80276484777ca86d2ff61790f509115bad082d41ebbf482833cf778c57bf668", size = 152174, upload-time = "2026-12-04T17:04:55.211Z" },
 ]
 
 [[package]]
@@ -895,7 +894,7 @@ viz = [
 
 [package.metadata]
 requires-dist = [
-    { name = "behaviz", specifier = ">=0.6.2" },
+    { name = "behaviz", specifier = ">=0.6.6" },
     { name = "fastexcel", specifier = ">=0.21.0" },
     { name = "fastexcel", marker = "extra == 'io'", specifier = ">=0.10" },
     { name = "matplotlib", marker = "extra == 'viz'", specifier = ">=3.7" },

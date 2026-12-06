@@ -88,7 +88,7 @@ def _run(kind, params):
 ])
 def test_every_supported_node_has_an_apa_column(kind, params):
     out = _run(kind, params)
-    assert out.columns[0] == "apa" and out["apa"][0]
+    assert out.columns[-1] == "apa" and out["apa"][0]
 
 
 def test_comma_separated_names_run_a_two_way_anova():

@@ -5,7 +5,7 @@ description = "Node-based data analysis backend on polars"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "behaviz>=0.6.2",
+    "behaviz>=0.6.6",
     "fastexcel>=0.21.0",
     "odfpy>=1.4.1",
     "pingouin>=0.6.1",
