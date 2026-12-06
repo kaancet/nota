@@ -136,18 +136,18 @@ public partial class MainWindow : Window
         TextWrapping = TextWrapping.Wrap,
     };
 
-    // open a plot node's last-run figure in the browser (or nudge the user to run first)
+    // open a plot node's last-run figure in its own window (or nudge the user to run first)
     private void OpenPlotFor(NodeInstance node)
     {
         if (_results.TryGetValue(node.Id, out JsonElement p)
             && p.ValueKind == JsonValueKind.Object
             && p.TryGetProperty("html", out JsonElement h) && h.ValueKind == JsonValueKind.String)
-            OpenHtml(h.GetString()!);
+            ShowPlot(node.Id, node.Type.Kind, h.GetString()!);
         else
             SetStatus("run the graph first", StatusKind.Warning);
     }
 
-    // write the standalone HTML to a temp file and open it in the default browser (a pop-out window)
+    // fallback when the web view is unavailable: write the standalone HTML to a temp file, open it in the browser
     private static void OpenHtml(string html)
     {
         string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"nota_plot_{System.Guid.NewGuid():N}.html");

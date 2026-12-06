@@ -25,6 +25,7 @@ import io
 import json
 import logging
 import sys
+import threading
 import time
 import warnings
 from pathlib import Path
@@ -333,10 +334,26 @@ def serve(inp, out) -> None:
         out.flush()
 
 
+def _seed_presets() -> None:
+    try:
+        from nota.nodes.plots import seed_figure_presets
+
+        seed_figure_presets()
+    except Exception:  # best effort: the first plot run seeds again
+        loggr.exception("could not seed figure presets")
+
+
 def main() -> None:
     _setup_logging()
+    try:
+        import matplotlib
+
+        matplotlib.use("Agg")  # headless: the macOS GUI backend refuses worker threads (preset seeding)
+    except ImportError:
+        pass
     load_user_imports()  # before load_user_nodes: a composite may contain an imported node
     load_user_nodes()
+    threading.Thread(target=_seed_presets, daemon=True).start()  # behaviz import is slow: off the startup path
     # Protect the RPC channel: node code printing to stdout can't corrupt responses.
     real_out = sys.stdout
     sys.stdout = sys.stderr

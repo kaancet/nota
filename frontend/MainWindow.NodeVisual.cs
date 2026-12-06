@@ -341,7 +341,7 @@ public partial class MainWindow : Window
                 Content = "…", FontSize = 11, Height = 22, MinHeight = 0,
                 Padding = new Thickness(6, 0), Margin = new Thickness(4, 0, 0, 0),
             };
-            browse.Click += (_, _) => BrowseForPath(field);   // fire the async picker
+            browse.Click += (_, _) => BrowseForPath(field, p.Name == "preset");   // fire the async picker
             Grid.SetColumn(browse, 2);
             row.Children.Add(browse);
         }
@@ -425,14 +425,33 @@ public partial class MainWindow : Window
         catch { return new List<string>(); }
     }
 
-    // open the OS file picker and drop the chosen path into the field (async: don't freeze the UI)
-    private static async void BrowseForPath(TextBox field)
+    // ~/.nota/figure_presets (NOTA_FIGURE_PRESETS overrides it, as in the backend)
+    private static string FigurePresetsDir() =>
+        Environment.GetEnvironmentVariable("NOTA_FIGURE_PRESETS") is { Length: > 0 } d
+            ? d
+            : System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nota", "figure_presets");
+
+    // open the OS file picker and drop the chosen path into the field (async: don't freeze the UI);
+    // a figure-preset field opens in the presets folder and shows only .json files
+    private static async void BrowseForPath(TextBox field, bool preset = false)
     {
         TopLevel? top = TopLevel.GetTopLevel(field);   // the window this field lives in
         if (top is null) return;
 
-        IReadOnlyList<IStorageFile> files = await top.StorageProvider.OpenFilePickerAsync(
-            new FilePickerOpenOptions { Title = "Select a file", AllowMultiple = false });
+        var options = new FilePickerOpenOptions { Title = "Select a file", AllowMultiple = false };
+        if (preset)
+        {
+            options.Title = "Select a figure preset";
+            options.FileTypeFilter = new[] { new FilePickerFileType("Figure preset") { Patterns = new[] { "*.json" } } };
+            try
+            {
+                string dir = FigurePresetsDir();
+                System.IO.Directory.CreateDirectory(dir);   // the backend seeds it too; this just guarantees the dialog can start there
+                options.SuggestedStartLocation = await top.StorageProvider.TryGetFolderFromPathAsync(dir);
+            }
+            catch { /* no folder -> the dialog's own default */ }
+        }
+        IReadOnlyList<IStorageFile> files = await top.StorageProvider.OpenFilePickerAsync(options);
 
         if (files.Count > 0)
             field.Text = files[0].Path.LocalPath;   // setting Text fires TextChanged -> updates node.Params

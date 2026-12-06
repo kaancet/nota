@@ -64,13 +64,13 @@ def _split_names(name: str, value: Any, columns: Any) -> Any:
 
 
 def _with_apa(name: str, res: Any, n: int | None = None) -> pl.LazyFrame:
-    """The result as a polars frame, with an `apa` column first when the test has an APA line."""
+    """The result as a polars frame, with an `apa` column last when the test has an APA line."""
     frame = _to_frame(res)
     try:
         lines = apa_lines(name, res, n)
         if lines is None:
             return frame
-        return frame.collect().insert_column(0, pl.Series("apa", lines, dtype=pl.String)).lazy()
+        return frame.collect().with_columns(pl.Series("apa", lines, dtype=pl.String)).lazy()
     except Exception as e:  # noqa: BLE001 -- never lose a test result over its summary line
         warnings.warn(f"no APA line: {type(e).__name__}: {e}", stacklevel=2)
         return frame

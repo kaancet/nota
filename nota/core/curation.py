@@ -142,8 +142,10 @@ COMMON: dict[str, tuple[str, str]] = {
     "sink.plot.scatter": ("Plot", "Scatter plot"),
     "sink.plot.bar": ("Plot", "Bar plot"),
     "sink.plot.step": ("Plot", "Step plot"),
-    "sink.plot.hist": ("Plot", "Histogram"),
+    "sink.plot.hist1D": ("Plot", "Histogram"),
     "sink.plot.hbar": ("Plot", "Horizontal bar"),
+    "sink.plot.box": ("Plot", "Box plot"),
+    "sink.plot.errorbar": ("Plot", "Error bar"),
     # Code (write the expression instead of wiring it)
     "expr.sql": ("Expression", "SQL expression"),
     "transform.sql": ("Transform", "SQL query"),
@@ -185,6 +187,7 @@ WIDGETS: dict[str, dict[str, str]] = {
     "simple.join": {"on": "columns"},
     "expr.column": {"name": "column"},
     "expr.columns": {"names": "columns"},
+    "sink.plot.hist1D": {"bins": "text"},  # numbers, so no column autocomplete
 }
 
 
