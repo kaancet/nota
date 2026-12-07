@@ -89,7 +89,7 @@ public partial class MainWindow : Window
         List<string> list = paths.ToList();
         if (list.Count == 1 && list[0].EndsWith(".nota", StringComparison.OrdinalIgnoreCase))
         {
-            LoadGraph(System.IO.File.ReadAllText(list[0]));   // a dropped graph just loads
+            _ = OpenGraphFile(list[0]);   // a dropped graph just loads
             return;
         }
         NodeType? prof = _allTypes.FirstOrDefault(t => t.Kind == "stats.profile");

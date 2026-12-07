@@ -15,8 +15,14 @@
             <NativeMenuItem Header="File">
                 <NativeMenuItem.Menu>
                     <NativeMenu>
+                        <NativeMenuItem Header="New…" Gesture="Cmd+N" Click="OnNew"/>
                         <NativeMenuItem Header="Save…" Gesture="Cmd+S" Click="OnSave"/>
                         <NativeMenuItem Header="Load…" Gesture="Cmd+O" Click="OnLoad"/>
+                        <NativeMenuItem Header="Open Recent">
+                            <NativeMenuItem.Menu>
+                                <NativeMenu/>
+                            </NativeMenuItem.Menu>
+                        </NativeMenuItem>
                         <NativeMenuItem Header="Open Data File…" Gesture="Cmd+Shift+O" Click="OnOpenDataFile"/>
                         <NativeMenuItem Header="Replace Data File…" Click="OnReplaceDataFile"/>
                         <NativeMenuItem Header="Load Example…" Click="OnLoadExample"/>
@@ -69,6 +75,14 @@
                 <NativeMenuItem.Menu>
                     <NativeMenu>
                         <NativeMenuItem Header="Show Legend" Click="OnShowPortLegend"/>
+                    </NativeMenu>
+                </NativeMenuItem.Menu>
+            </NativeMenuItem>
+            <NativeMenuItem Header="Help">
+                <NativeMenuItem.Menu>
+                    <NativeMenu>
+                        <NativeMenuItem Header="Reveal Logs" Click="OnRevealLogs"/>
+                        <NativeMenuItem Header="Copy Diagnostics" Click="OnCopyDiagnostics"/>
                     </NativeMenu>
                 </NativeMenuItem.Menu>
             </NativeMenuItem>

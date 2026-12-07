@@ -4,7 +4,6 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Stream = System.IO.Stream;             // avoid System.IO.Path clashing with the Avalonia Path shape
-using StreamReader = System.IO.StreamReader;
 using Avalonia;
 using Avalonia.Collections;
 using Avalonia.Controls;
@@ -40,10 +39,13 @@ public partial class MainWindow : Window
     private static readonly FilePickerFileType NotaFile = new("nota graph") { Patterns = new[] { "*.nota" } };
     private static readonly JsonSerializerOptions SaveOpts = new() { WriteIndented = true };
 
-    private async void OnSave(object? sender, EventArgs e)   // NativeMenuItem.Click -> EventHandler
+    private async void OnSave(object? sender, EventArgs e) => await SaveGraph();   // NativeMenuItem.Click -> EventHandler
+
+    // false = cancelled or failed
+    private async Task<bool> SaveGraph()
     {
         TopLevel? top = TopLevel.GetTopLevel(this);
-        if (top is null) return;
+        if (top is null) return false;
         IStorageFile? file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Save graph",
@@ -51,16 +53,19 @@ public partial class MainWindow : Window
             SuggestedFileName = "graph.nota",
             FileTypeChoices = new[] { NotaFile },
         });
-        if (file is null) return;   // cancelled
+        if (file is null) return false;   // cancelled
 
         SavedGraph doc = BuildSavedGraph();
         try
         {
-            await using Stream stream = await file.OpenWriteAsync();
-            await JsonSerializer.SerializeAsync(stream, doc, SaveOpts);
-            SetStatus($"saved · {_nodes.Count} nodes → {file.Name}", StatusKind.Success);
+            await using (Stream stream = await file.OpenWriteAsync())
+                await JsonSerializer.SerializeAsync(stream, doc, SaveOpts);
         }
-        catch (Exception ex) { SetStatus($"save error: {ex.Message}", StatusKind.Error); }
+        catch (Exception ex) { SetStatus($"save error: {ex.Message}", StatusKind.Error); return false; }
+        _cleanState = JsonSerializer.Serialize(doc, SaveOpts);
+        Remember(file.Path.LocalPath);
+        SetStatus($"saved · {_nodes.Count} nodes → {file.Name}", StatusKind.Success);
+        return true;
     }
 
     // Edit > Import Python Function as Node: pick a .py, register it in the backend, add to the palette
@@ -103,17 +108,7 @@ public partial class MainWindow : Window
         {
             Title = "Open graph", AllowMultiple = false, FileTypeFilter = new[] { NotaFile },
         });
-        if (files.Count == 0) return;   // cancelled
-
-        try
-        {
-            string json;
-            await using (Stream stream = await files[0].OpenReadAsync())
-            using (var reader = new StreamReader(stream))
-                json = await reader.ReadToEndAsync();
-            LoadGraph(json);
-        }
-        catch (Exception ex) { SetStatus($"load error: {ex.Message}", StatusKind.Error); }
+        if (files.Count > 0) await OpenGraphFile(files[0].Path.LocalPath);
     }
 
     // File > Load Example: open the picker in ~/.nota/examples (created if absent), then load like any .nota
@@ -133,23 +128,14 @@ public partial class MainWindow : Window
             Title = "Load example", AllowMultiple = false, FileTypeFilter = new[] { NotaFile },
             SuggestedStartLocation = start,
         });
-        if (files.Count == 0) return;
-        try
-        {
-            string json;
-            await using (Stream stream = await files[0].OpenReadAsync())
-            using (var reader = new StreamReader(stream))
-                json = await reader.ReadToEndAsync();
-            LoadGraph(json);
-        }
-        catch (Exception ex) { SetStatus($"load error: {ex.Message}", StatusKind.Error); }
+        if (files.Count > 0) await OpenGraphFile(files[0].Path.LocalPath);
     }
 
     // rebuild the canvas from a saved document: nodes at their positions, params restored, re-wired.
-    private void LoadGraph(string json)
+    private bool LoadGraph(string json)
     {
         SavedGraph? doc = JsonSerializer.Deserialize<SavedGraph>(json);
-        if (doc is null) { SetStatus("load error: empty file", StatusKind.Error); return; }
+        if (doc is null) { SetStatus("load error: empty file", StatusKind.Error); return false; }
 
         if (!_restoring) { _undo.Clear(); _redo.Clear(); _colTypes.Clear(); }   // a fresh user load starts a new history
         ClearGraph();
@@ -188,6 +174,7 @@ public partial class MainWindow : Window
         }
         if (skipped == 0) SetStatus($"loaded · {_nodes.Count} nodes", StatusKind.Success);
         else SetStatus($"loaded · {_nodes.Count} nodes ({skipped} unknown skipped)", StatusKind.Warning);
+        return true;
     }
 
     // wipe the canvas + graph state (used before a load)

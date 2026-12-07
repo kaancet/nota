@@ -11,8 +11,11 @@ public partial class MainWindow : Window
     // Warning = the action was refused or finished incompletely; Error = it failed
     private enum StatusKind { Neutral, Success, Warning, Error }
 
+    private string? _lastError;   // for Help > Copy Diagnostics
+
     private void SetStatus(string text, StatusKind kind)
     {
+        if (kind == StatusKind.Error) _lastError = text;
         StatusText.Text = text;
         string? color = kind switch   // same red/amber as the failed-node borders
         {

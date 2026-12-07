@@ -104,7 +104,7 @@ nota run analysis.nota --json        # full results as JSON
 | Shift+A | search and add a node at the cursor |
 | ⌘K | find a node already on the canvas |
 | ⌘R / ⌘⇧R | run all / run up to the selected node |
-| ⌘S / ⌘O / ⌘⇧O | save / load / open data file |
+| ⌘N / ⌘S / ⌘O / ⌘⇧O | new / save / load / open data file |
 | ⌘Z / ⌘⇧Z, ⌘C / ⌘V | undo / redo, copy / paste nodes |
 | ⌘G | group selected nodes into one new node |
 | ⌘0 | zoom to fit |
@@ -124,7 +124,7 @@ nota run analysis.nota --json        # full results as JSON
 |---|---|
 | `*.nota` | a saved analysis (JSON: nodes, wires, parameters, notes) |
 | `~/.nota/nodes/` | your grouped nodes |
-| `~/.nota/logs/` | one backend log per session; look here first if something misbehaves |
+| `~/.nota/logs/` | one backend log per session; look here first if something misbehaves (**Help ▸ Reveal Logs**). For a bug report, **Help ▸ Copy Diagnostics** |
 
 ## For developers
 

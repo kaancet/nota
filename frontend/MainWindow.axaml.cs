@@ -156,6 +156,7 @@ public partial class MainWindow : Window
         }
         ShowProtocolVersion();
         LoadNodes();
+        InitRecent();
     }
 
     private JsonElement? BackendRequest(string method, object? parameters = null, TimeSpan? timeout = null)
@@ -166,6 +167,8 @@ public partial class MainWindow : Window
 
     private const string ProtocolMajor = "1";   // PROTOCOL.md: the frontend refuses a MAJOR mismatch
 
+    private string? _protocol;   // the server's, for diagnostics
+
     private void ShowProtocolVersion()
     {
         try
@@ -175,6 +178,7 @@ public partial class MainWindow : Window
                 .GetProperty("result")
                 .GetProperty("protocol_version")
                 .GetString();
+            _protocol = version;
             string major = (version ?? "").Split('.')[0];
             if (major != ProtocolMajor)
             {

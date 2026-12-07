@@ -24,6 +24,7 @@ import datetime
 import io
 import json
 import logging
+import platform
 import sys
 import threading
 import time
@@ -316,7 +317,8 @@ def _setup_logging() -> Path:
         filename=str(path), level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
-    loggr.info("session start (protocol %s) -> %s", PROTOCOL_VERSION, path)
+    loggr.info("session start (protocol %s, python %s, polars %s) -> %s",
+               PROTOCOL_VERSION, platform.python_version(), pl.__version__, path)
     return path
 
 

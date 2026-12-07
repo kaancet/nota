@@ -97,7 +97,8 @@
         "entries": [
           [
             "linewidth",
-            0
+            0,
+            "float"
           ]
         ]
       },
