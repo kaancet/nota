@@ -24,7 +24,7 @@ Start nota. The canvas is empty. Choose **File ▸ Open Data File…** (⌘⇧O;
 Two nodes appear, already connected and already run:
 
 ```
-[Read File] ──▶ [Profile Data]
+[Read CSV] ──▶ [Profile Data]
 ```
 
 <!-- screenshot: 01-open.png — the two nodes and the profile table in the Output panel -->
@@ -45,15 +45,15 @@ Read it:
 - `score` has **3 missing** values (7.3 %). `rt_ms` has 1.
 - `dtype` shows that `score` was read as a number and `group` as text. If a number column shows `String`, the file has stray text in it.
 
-Click the **Read File** node. The Output panel now shows the raw table (first 50 rows). *Click a node, see its table*: this is how you check every step in nota.
+Click the **Read CSV** node. The Output panel now shows the raw table (first 50 rows). *Click a node, see its table*: this is how you check every step in nota.
 
 ## 2. Remove the duplicate row
 
 Press **Shift+A** with the mouse over the canvas. A search box opens. Type `duplicates` and press Enter on **Remove duplicates**. The node lands where your cursor is.
 
-Wire it: drag from the **output dot** on the right edge of *Read File* to the **input dot** (`frame`) on the left edge of *Remove duplicates*. While you drag, the target dot turns green if the connection is allowed and red if not.
+Wire it: drag from the **output dot** on the right edge of *Read CSV* to the **input dot** (`frame`) on the left edge of *Remove duplicates*. While you drag, the target dot turns green if the connection is allowed and red if not.
 
-> *Read File* now feeds two nodes. An output can have as many wires as you like.
+> *Read CSV* now feeds two nodes. An output can have as many wires as you like.
 
 Leave `columns` empty (empty means "the whole row must match"), keep `keep = first`, and press **▶ Run** (⌘R). Click the *Remove duplicates* node:
 
@@ -108,7 +108,7 @@ The two other inputs on the plot node, `overrides` and `figure`, are optional. `
 Your graph should look like this:
 
 ```
-Read File ──┬──▶ Profile Data
+Read CSV ───┬──▶ Profile Data
             └──▶ Remove duplicates ──▶ Drop missing rows ──▶ Summarize by group ──▶ Bar plot
 ```
 

@@ -11,7 +11,7 @@ This is what makes a `.nota` file different from a sequence of clicks in a sprea
 Start a new canvas (or load `examples/tutorial/03_rerun.nota` and skip to step 2). Open `study_jan.csv` with **File ▸ Open Data File…**, then build:
 
 ```
-Read File ▶ Remove duplicates ▶ Drop missing rows (score) ▶ Summarize with conditions ▶ Preview
+Read CSV ▶ Remove duplicates ▶ Drop missing rows (score) ▶ Summarize with conditions ▶ Preview
 ```
 
 *Summarize with conditions* works like *Summarize by group* from Tutorial 1, but every metric can look at only some rows. Set `by` to `group` and add four metrics:
@@ -40,7 +40,7 @@ Open it in a text editor if you are curious. It is plain JSON: the nodes, their 
 
 ## 3. Re-run on February's file
 
-1. Drag `study_feb.csv` from Finder/Explorer **onto the Read File node**. Only its `path` changes. (Or use **File ▸ Replace Data File…**, or type the path into the node.)
+1. Drag `study_feb.csv` from Finder/Explorer **onto the Read CSV node**. Only its `path` changes. (Or use **File ▸ Replace Data File…**, or type the path into the node.)
 2. **▶ Run** (⌘R). Replacing the file does not run by itself, so Write nodes don't overwrite last month's output before you are ready.
 
 Dropping a file on empty canvas still creates new nodes. A node that reads one format (*Read CSV*, *Read Excel*, …) refuses other file types; *Read File* takes any supported one.
@@ -63,7 +63,7 @@ nota run monthly.nota
 ```
 
 ```
-n1  source.auto  → frame 41×5  (2.8 ms)
+n1  source.csv   → frame 41×5  (2.8 ms)
 n2  simple.remove_duplicates  → frame 40×5  (9.6 ms)
 n3  simple.drop_missing  → frame 37×5  (1.1 ms)
 n4  simple.summarize_where  → frame 2×5  (6.3 ms)
@@ -73,8 +73,8 @@ n5  sink.preview  → frame 2×5  (41.5 ms)
 One line per node: shape and time. The exit code is `0` if everything ran, `1` if any node failed, so it works in scripts, cron jobs and CI. On a bad path, for example:
 
 ```
-node n1 (source.auto) failed: no such file: examples/tutorial/study_mar.csv
-n1  source.auto  → ERROR: FileNotFoundError: no such file: …
+node n1 (source.csv) failed: no such file: examples/tutorial/study_mar.csv
+n1  source.csv   → ERROR: FileNotFoundError: no such file: …
 n2  simple.remove_duplicates  → ERROR: upstream node 'n1' failed
 …
 ```

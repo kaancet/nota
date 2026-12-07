@@ -51,9 +51,9 @@ Three things to notice before touching anything:
 
 ## 2. Read the second sheet
 
-Opening a file picks the first sheet only. For any other sheet, press **Shift+A**, type `excel` and add the **excel** node (category *Source*; it lives in the advanced tier, which is why it is not in the palette by default; search finds it anyway. A second result, *read excel*, is the raw polars version; use the simpler one).
+Opening a file picks the first sheet only. For any other sheet, add a second **Read Excel** node (palette category *Source*, or **Shift+A** and type `excel`).
 
-- `path`: the same `shop.xlsx` (copy it from the *Read File* node)
+- `path`: the same `shop.xlsx` (copy it from the first *Read Excel* node)
 - `sheet_name`: `Customers`
 
 Run; click it: **8 rows × 3 cols** (`customer_id`, `name`, `region`). A wrong sheet name gives `no matching sheet found when sheet_name is '…'`. Leave `sheet_name` empty for the first sheet.
@@ -62,7 +62,7 @@ Every sheet you need is its own node reading the same file. The `Notes` sheet is
 
 ## 3. Clean the orders
 
-Wire *Read File* ▸ **Drop missing rows**, with `columns` = `qty`. Two rows go, 59 are left (wire a *Profile Data* to it to see the count).
+Wire the first *Read Excel* ▸ **Drop missing rows**, with `columns` = `qty`. Two rows go, 59 are left (wire a *Profile Data* to it to see the count).
 
 > Why not just fill the gaps with 0? An unknown quantity is not a quantity of zero. Whether to drop or fill is your decision, and now it is visible in the graph.
 
@@ -90,7 +90,7 @@ Text goes in **single** quotes. Column names with spaces go in double quotes: `"
 
 ## 5. Look up the customer (VLOOKUP)
 
-Add **Join tables**. Wire the cleaned orders (the `month` node) into `left` and the `excel` node (Customers) into `right`.
+Add **Join tables**. Wire the cleaned orders (the `month` node) into `left` and the Customers *Read Excel* node into `right`.
 
 - `on`: `customer_id`
 - `how`: `left`
@@ -156,13 +156,13 @@ Things to know:
 - The whole table is collected in memory, and a sheet holds at most 1,048,576 rows.
 - Only values are written: no number formats, column widths or colours.
 
-Check it the way a reader would: read the file back with an **excel** node (`sheet_name` = `Revenue`).
+Check it the way a reader would: read the file back with a *Read Excel* node (`sheet_name` = `Revenue`).
 
 Other formats from the same *Sink* category: **Write CSV** (Excel opens `.csv` directly; set `separator` to `;` for locales that expect it), **Write ODS** (LibreOffice / OpenOffice spreadsheet, same two boxes as Write Excel), **Write NDJSON** and **Write Parquet**.
 
 ## 8. Next quarter
 
-Save the graph (⌘S). Next quarter's export arrives with the same sheet names and columns: click *Read File*, change its `path` (and the path of the `excel` node), press ⌘R. *Write Excel* runs again and replaces the report file. You can also use `nota run` from the terminal, as in [Tutorial 3](03-rerun-on-new-data.md). The sheet names must match exactly, since the `Customers` node asks for that name.
+Save the graph (⌘S). Next quarter's export arrives with the same sheet names and columns: click the first *Read Excel*, change its `path` (and that of the Customers one), press ⌘R. *Write Excel* runs again and replaces the report file. You can also use `nota run` from the terminal, as in [Tutorial 3](03-rerun-on-new-data.md). The sheet names must match exactly, since the `Customers` node asks for that name.
 
 ## What nota reads and writes in a workbook, and what it does not
 
@@ -170,8 +170,8 @@ Save the graph (⌘S). Next quarter's export arrives with the same sheet names a
 |---|---|
 | ✔ | cell **values**, including the last calculated result of formulas |
 | ✔ | dates, numbers, text, booleans, with types per column |
-| ✔ | any sheet by name (`excel` node), first sheet by default (Open Data File, Read File) |
-| ✔ | OpenDocument spreadsheets (`.ods`) the same way as `.xlsx`: Open Data File, Read File and the `excel` node all read them |
+| ✔ | any sheet by name (`sheet_name`), first sheet by default |
+| ✔ | OpenDocument spreadsheets (`.ods`) the same way as `.xlsx`: Open Data File, Read File and Read Excel all read them |
 | ✔ | writing `.xlsx` (Write Excel) and `.ods` (Write ODS): values only, one sheet per node |
 | ✘ | formulas themselves, formatting, colours, charts, merged-cell layout, in either direction |
 | ✘ | **title rows above the header.** Row 1 of the sheet is taken as the header, so a report with a title in A1 and headings in row 3 loads with columns named `Quarterly report 2025` and `__UNNAMED__1`. Delete the rows above the header in Excel first |
@@ -181,7 +181,7 @@ Save the graph (⌘S). Next quarter's export arrives with the same sheet names a
 
 | symptom | cause |
 |---|---|
-| `no such file: …` | wrong path; copy it from the *Read File* node |
+| `no such file: …` | wrong path; copy it from the first *Read Excel* node |
 | columns called `__UNNAMED__1` | there are title rows above the header (see above) |
 | a number column reads as `String` | some cells hold text such as `"12 units"` or `"n/a"`; use **Change type** → `decimal` with `invalid` = `make missing`, then look at what became missing |
 | the pivot columns are in a strange order | sort before **Long → wide** (step 6B) |

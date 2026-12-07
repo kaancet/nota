@@ -1,7 +1,7 @@
 # Tutorial 4: Build your own blocks
 
 **Time:** 15 minutes. **You will:** use SQL and Python inside a graph, turn your cleaning steps into one reusable node, and import a Python function as a node.
-**Prerequisite:** [Tutorial 1](01-first-look.md). Start from that graph, or open `study_jan.csv` and build *Read File ▶ Remove duplicates ▶ Drop missing rows (score)*.
+**Prerequisite:** [Tutorial 1](01-first-look.md). Start from that graph, or open `study_jan.csv` and build *Read CSV ▶ Remove duplicates ▶ Drop missing rows (score)*.
 
 The *Basics* nodes cover most of everyday work. When they do not, there are three escape hatches, from least to most code.
 
@@ -61,7 +61,7 @@ You will clean the same way every month. Make that one node.
    - **Output:** the single result leaving the selection.
 4. Confirm. Your selection is replaced by one node. A new palette category, **User generated**, now holds *Clean study data*.
 
-Run to check you get the same 37 rows. Next month, drag *Read File ▶ Clean study data ▶ …* instead of rebuilding three nodes.
+Run to check you get the same 37 rows. Next month, drag *Read CSV ▶ Clean study data ▶ …* instead of rebuilding three nodes.
 
 Rules for grouping: the selection needs exactly **one output**, and parameter values are fixed as they were at the time of grouping, except the ones you ticked.
 
