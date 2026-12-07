@@ -183,3 +183,20 @@ def test_null_values_from_csv_reach_a_test(tmp_path):
     g = Graph().add("src", "source.csv", {"path": str(f), "null_values": "NA"}).add("t", "pg.ttest", {"x": "a", "y": "b"})
     g.connect("src", "t", "data")
     assert preview_of(g, "t").collect().height == 1
+
+
+def test_long_to_wide_reports_dropped_values_and_handles_two_columns(tmp_path):
+    # bug: `first` discarded rows silently; blank index with no other column raised ComputeError
+    f = tmp_path / "a.csv"
+    f.write_text("group,score,sex\n" + "".join(f"{'ab'[i // 4]},{i + 1},{'fm'[i % 2]}\n" for i in range(8)))
+    params = {"names_from": "group", "values_from": "score"}
+    g = Graph().add("src", "source.csv", {"path": str(f)}).add("w", "simple.long_to_wide", params)
+    g.connect("src", "w", "frame")
+    out = server.handle({"id": 1, "method": "run_graph", "params": {"graph": g.to_dict()}})["result"]["w"]
+    assert "dropped 4 of 8 values" in out["log"]
+    g.nodes["w"].params["aggregate"] = "sum"
+    assert "log" not in server.handle({"id": 2, "method": "run_graph", "params": {"graph": g.to_dict()}})["result"]["w"]
+    two = pl.LazyFrame({"group": ["a", "b"], "score": [1, 2]})
+    wide = REGISTRY["simple.long_to_wide"].invoke({"frame": [two]}, params).collect()
+    assert wide.to_dicts() == [{"a": 1, "b": 2}]
+    assert REGISTRY["simple.long_to_wide"].invoke({"frame": [two]}, {**params, "index": "group"}).collect().height == 2

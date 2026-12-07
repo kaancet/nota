@@ -10,6 +10,7 @@ build dropdowns, and string annotations would not resolve against this module's 
 
 import datetime as dt
 import re
+import warnings
 from operator import eq, ge, gt, le, lt, ne
 from typing import Literal
 
@@ -474,13 +475,15 @@ def long_to_wide(
     Parameters
     ----------
     index
-        Columns that identify a row of the result (comma-separated). Blank = one row.
+        Columns that identify a row of the result (comma-separated). Blank = every column except
+        names_from and values_from; if there are none, the result is one row.
     names_from
         Column whose values become the new column names.
     values_from
         Column whose values fill the new columns.
     aggregate
-        What to do when several rows land in the same cell.
+        What to do when several rows land in the same cell. `first` keeps one value and warns
+        about the dropped ones.
     """
     what = "Long to wide"
     idx = _names(frame, index, what, blank_ok=True)
@@ -488,7 +491,17 @@ def long_to_wide(
     (vals,) = _names(frame, values_from, what)
     fn = "len" if aggregate == "count" else aggregate
     # pivot needs the data in memory (the output columns depend on the values)
-    return frame.collect().pivot(on=on, index=idx or None, values=vals, aggregate_function=fn).lazy()
+    df = frame.collect()
+    idx = idx or [c for c in df.columns if c not in (on, vals)]
+    dropped = df.height - df.select(*{*idx, on}).n_unique()  # set: `on` may also be listed in index
+    if aggregate == "first" and dropped:
+        warnings.warn(
+            f"{what}: dropped {dropped} of {df.height} values (several rows per cell). "
+            "Add a column to index or pick another aggregate."
+        )
+    if not idx:  # polars needs an index column: a constant one, dropped after
+        df, idx = df.with_columns(__row=pl.lit(0)), ["__row"]
+    return df.pivot(on=on, index=idx, values=vals, aggregate_function=fn).drop("__row", strict=False).lazy()
 
 
 # ---- Combine ---------------------------------------------------------------
