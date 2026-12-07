@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
@@ -72,7 +73,9 @@ public partial class MainWindow : Window
     }
 
     // File > Open Data File… (Cmd+Shift+O): drops the node pair near the top-left of the visible canvas
-    private async void OnOpenDataFile(object? sender, EventArgs e)
+    private async void OnOpenDataFile(object? sender, EventArgs e) => await PickDataFile();
+
+    private async Task PickDataFile()
     {
         TopLevel? top = GetTopLevel(this);
         if (top is null) return;

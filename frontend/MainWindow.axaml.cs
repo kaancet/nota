@@ -157,6 +157,7 @@ public partial class MainWindow : Window
         ShowProtocolVersion();
         LoadNodes();
         InitRecent();
+        InitTemplates();
     }
 
     private JsonElement? BackendRequest(string method, object? parameters = null, TimeSpan? timeout = null)

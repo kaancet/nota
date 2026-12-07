@@ -126,7 +126,8 @@ public partial class MainWindow : Window
         ZoomToFit(set.ToList());
     }
 
-    private void ZoomToFit(IReadOnlyList<NodeInstance> set)
+    // headroom: space above the nodes to keep in view (a template's notes)
+    private void ZoomToFit(IReadOnlyList<NodeInstance> set, double headroom = 0, double reach = 0)
     {
         if (set.Count == 0) return;
         double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
@@ -137,6 +138,8 @@ public partial class MainWindow : Window
             minX = Math.Min(minX, n.X); minY = Math.Min(minY, n.Y);
             maxX = Math.Max(maxX, n.X + w); maxY = Math.Max(maxY, n.Y + h);
         }
+        minY -= headroom;
+        maxX = Math.Max(maxX, reach);   // notes can be wider than the node under them
         double bw = maxX - minX, bh = maxY - minY;
         double vw = CanvasViewport.Bounds.Width, vh = CanvasViewport.Bounds.Height;
         double scale = Math.Clamp(Math.Min(vw / (bw + 80), vh / (bh + 80)), 0.2, 1.5);

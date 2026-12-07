@@ -37,6 +37,11 @@
                         <NativeMenuItem Header="Paste" Click="OnPaste"/>
                         <NativeMenuItem Header="Group into Node…" Gesture="Cmd+G" Click="OnGroupNodes"/>
                         <NativeMenuItem Header="Import Python Function as Node…" Click="OnImportNode"/>
+                        <NativeMenuItem Header="Add Analysis">
+                            <NativeMenuItem.Menu>
+                                <NativeMenu/>
+                            </NativeMenuItem.Menu>
+                        </NativeMenuItem>
                         <NativeMenuItem Header="Nodes">
                             <NativeMenuItem.Menu>
                                 <NativeMenu>
@@ -122,7 +127,7 @@
                     <TextBlock x:Name="EmptyHint" IsHitTestVisible="False"
                                HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                                Foreground="{DynamicResource NotaSubtext}" FontSize="13"
-                               Text="Drag a node from the palette&#x0a;Shift+A to search · File › Load Example&#x0a;&#x0a;OR&#x0a;&#x0a;Start by dragging a file (File &gt; Open Data File...)"/>
+                               Text="Drag a node from the palette&#x0a;Shift+A to search · File › Load Example&#x0a;&#x0a;OR&#x0a;&#x0a;Start by dragging a file (File &gt; Open Data File...)&#x0a;or pick a question (Edit &gt; Add Analysis)"/>
                 </Grid>
             </Border>
             <GridSplitter Grid.Row="1" Background="{DynamicResource NotaSplitter}" HorizontalAlignment="Stretch"/>

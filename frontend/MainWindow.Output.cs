@@ -34,9 +34,11 @@ public partial class MainWindow : Window
         JsonElement payload = default;
         bool ran = id is not null && _results.TryGetValue(id, out payload);
         ExportBar.IsVisible = ran && payload.TryGetProperty("type", out JsonElement type) && type.GetString() == "frame";
-        OutputArea.Content = ran
+        Control content = ran
             ? BuildOutput(payload)
             : new TextBlock { Text = "(Run the graph, then click a node)", Foreground = ThemeSubtext };
+        bool profile = ran && !payload.TryGetProperty("error", out _) && SoleNode()?.Type.Kind == "stats.profile";
+        OutputArea.Content = profile && _templates.Count > 0 ? WithQuestions(content) : content;
     }
 
     private static Control BuildOutput(JsonElement p)

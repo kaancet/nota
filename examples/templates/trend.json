@@ -1,0 +1,28 @@
+{
+  "button": "Trend",
+  "order": 3,
+  "slots": [
+    {"name": "time", "label": "What orders the measurements? (day, session, trial)", "pick": "order"},
+    {"name": "value", "label": "What did you measure?", "pick": "number"}
+  ],
+  "result": "plot",
+  "version": 1,
+  "nodes": [
+    {"id": "src", "kind": "source.auto", "x": -360, "y": 170, "params": {}},
+    {"id": "clean", "kind": "simple.drop_missing", "x": 0, "y": 170, "params": {"columns": "{time}, {value}"}},
+    {"id": "sum", "kind": "simple.summarize", "x": 360, "y": 170, "params": {"by": "{time}", "metrics": "n(), mean({value}), sd({value}), sem({value})"}},
+    {"id": "sort", "kind": "simple.sort", "x": 360, "y": 180, "params": {"by": "{time}"}},
+    {"id": "plot", "kind": "sink.plot.errorbar", "x": 720, "y": 170, "params": {"x": "{time}", "y": "{value}_mean", "yerr": "{value}_sem"}}
+  ],
+  "edges": [
+    {"sourceId": "src", "sourceOut": "out", "targetId": "clean", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "sum", "targetIn": "frame"},
+    {"sourceId": "sum", "sourceOut": "out", "targetId": "sort", "targetIn": "frame"},
+    {"sourceId": "sort", "sourceOut": "out", "targetId": "plot", "targetIn": "frame"}
+  ],
+  "boxes": [
+    {"x": 0, "y": 0, "w": 320, "h": 150, "name": "How does {value} change over {time}?\nRows with a missing value are removed here.", "colorIdx": 0, "type": "text"},
+    {"x": 360, "y": 0, "w": 320, "h": 150, "name": "1. Mean per {time}, in order. n is the number of rows behind each point: with many trials per subject, summarize per subject first.", "colorIdx": 0, "type": "text"},
+    {"x": 720, "y": 0, "w": 320, "h": 150, "name": "2. Mean ± SEM (Open plot ↗). This only describes. To test a change in the same subjects, use Compare groups on {time} and tick 'same subject'.", "colorIdx": 0, "type": "text"}
+  ]
+}

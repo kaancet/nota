@@ -1,0 +1,26 @@
+{
+  "button": "Summarize",
+  "order": 4,
+  "slots": [
+    {"name": "value", "label": "What did you measure?", "pick": "number"},
+    {"name": "group", "label": "What splits the groups?", "pick": "groups", "min": 1, "max": 40}
+  ],
+  "result": "sum",
+  "version": 1,
+  "nodes": [
+    {"id": "src", "kind": "source.auto", "x": -360, "y": 170, "params": {}},
+    {"id": "clean", "kind": "simple.drop_missing", "x": 0, "y": 170, "params": {"columns": "{value}, {group}"}},
+    {"id": "sum", "kind": "simple.summarize", "x": 360, "y": 170, "params": {"by": "{group}", "metrics": "n(), mean({value}), sd({value}), sem({value}), median({value}), min({value}), max({value})"}},
+    {"id": "box", "kind": "sink.plot.box", "x": 720, "y": 170, "params": {"value": "{value}", "by": "{group}", "with_data": true, "showmeans": true}}
+  ],
+  "edges": [
+    {"sourceId": "src", "sourceOut": "out", "targetId": "clean", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "sum", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "box", "targetIn": "frame"}
+  ],
+  "boxes": [
+    {"x": 0, "y": 0, "w": 320, "h": 150, "name": "{value} per {group}.\nRows with a missing value are removed here.", "colorIdx": 0, "type": "text"},
+    {"x": 360, "y": 0, "w": 320, "h": 150, "name": "The numbers per group.", "colorIdx": 0, "type": "text"},
+    {"x": 720, "y": 0, "w": 320, "h": 150, "name": "Every point and the spread (Open plot ↗).", "colorIdx": 0, "type": "text"}
+  ]
+}

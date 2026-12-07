@@ -1,5 +1,6 @@
 """Regression tests -- each encodes a real bug already hit, so it can't return."""
 
+import datetime
 import json
 
 import numpy as np
@@ -26,6 +27,7 @@ def test_keyword_only_param_passed_as_kwarg(tmp_path):
 def test_preview_shape_exact_when_untruncated():
     # bug: lazy preview always reported shape rows = None even when the head fit
     from nota.core.preview import preview
+
     assert preview(pl.LazyFrame({"v": [1, 2, 3]}), n=50)["shape"] == [3, 1]
 
 
@@ -33,7 +35,7 @@ def test_type_mismatch_caught_at_connect():
     # bug: expr wired into a frame port failed cryptically at run; now blocked at connect
     g = Graph().add("cv", "pl.col", {"name": "v"}).add("flt", "LazyFrame.filter")
     with pytest.raises(ValueError, match="type mismatch"):
-        g.connect("cv", "flt", "self")           # expr -> frame port
+        g.connect("cv", "flt", "self")  # expr -> frame port
 
 
 def test_and_predicates_via_variadic():
@@ -45,15 +47,16 @@ def test_and_predicates_via_variadic():
     g.connect("c1", "gt", "self")
     g.connect("c2", "lt", "self")
     g.connect("gt", "flt", "predicates")
-    g.connect("lt", "flt", "predicates")         # both -> AND -> v==2
+    g.connect("lt", "flt", "predicates")  # both -> AND -> v==2
     g.connect("src", "flt", "self")
     g.connect("flt", "pv")
-    assert preview_of(g)["rows"] == [["b", 2]]   # 1 < v < 3 -> v==2 (row g="b")
+    assert preview_of(g)["rows"] == [["b", 2]]  # 1 < v < 3 -> v==2 (row g="b")
 
 
 def test_preview_non_finite_floats_are_valid_json():
     # bug: NaN/inf cells were emitted as bare NaN/Infinity, which the C# JSON parser rejects
     from nota.core.preview import preview
+
     rows = preview(pl.LazyFrame({"v": [float("nan"), float("inf"), 1.5]}))["rows"]
     json.dumps(rows, allow_nan=False)
     assert rows == [["nan"], ["inf"], [1.5]]
@@ -65,12 +68,21 @@ def _pg(name, df, **params):
 
 def _stats_frame():
     rng = np.random.default_rng(0)
-    df = pl.DataFrame({"a": rng.normal(size=40), "b": rng.normal(size=40), "c": rng.normal(size=40),
-                       "d": rng.normal(size=40), "flag": rng.integers(0, 2, 40).astype(bool),
-                       "flag2": rng.integers(0, 2, 40).astype(bool), "g": ["x", "y"] * 20})
+    df = pl.DataFrame(
+        {
+            "a": rng.normal(size=40),
+            "b": rng.normal(size=40),
+            "c": rng.normal(size=40),
+            "d": rng.normal(size=40),
+            "flag": rng.integers(0, 2, 40).astype(bool),
+            "flag2": rng.integers(0, 2, 40).astype(bool),
+            "g": ["x", "y"] * 20,
+        }
+    )
     i = pl.int_range(pl.len())
-    return df.with_columns(a=pl.when(i.is_in([1, 6])).then(None).otherwise("a"),
-                           flag=pl.when(i.is_in([3, 9])).then(None).otherwise("flag"))
+    return df.with_columns(
+        a=pl.when(i.is_in([1, 6])).then(None).otherwise("a"), flag=pl.when(i.is_in([3, 9])).then(None).otherwise("flag")
+    )
 
 
 def test_profile_all_null_column():
@@ -81,8 +93,13 @@ def test_profile_all_null_column():
 
 def test_nan_policy_dropdowns():
     # bug: nan_policy was free text, and absent where pingouin takes it through **kwargs
-    found = {k[3:]: (p.default, p.choices) for k, s in REGISTRY.items() if k.startswith("pg.")
-             for p in s.params if p.name == "nan_policy"}
+    found = {
+        k[3:]: (p.default, p.choices)
+        for k, s in REGISTRY.items()
+        if k.startswith("pg.")
+        for p in s.params
+        if p.name == "nan_policy"
+    }
     three = ["propagate", "omit", "raise"]
     assert found == {
         "pairwise_tests": ("listwise", ["listwise", "pairwise"]),
@@ -105,21 +122,27 @@ def test_homoscedasticity_omits_nulls_by_default():
     assert_frame_equal(got, _pg("homoscedasticity", df.drop_nulls("a"), dv="a", group="g"))
 
 
-@pytest.mark.parametrize("name, params", [
-    ("anderson", {"x": "a"}),                           # bug: silently "not normal"
-    ("chi2_independence", {"x": "flag", "y": "g"}),     # bug: Cramer's V counted the null rows
-    ("chi2_mcnemar", {"x": "flag", "y": "flag2"}),      # bug: "Null values are not allowed."
-])
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("anderson", {"x": "a"}),  # bug: silently "not normal"
+        ("chi2_independence", {"x": "flag", "y": "g"}),  # bug: Cramer's V counted the null rows
+        ("chi2_mcnemar", {"x": "flag", "y": "flag2"}),  # bug: "Null values are not allowed."
+    ],
+)
 def test_null_rows_dropped_before_test(name, params):
     df = _stats_frame()
     assert_frame_equal(_pg(name, df, **params), _pg(name, df.drop_nulls(list(params.values())), **params))
 
 
-@pytest.mark.parametrize("name, params", [
-    ("ttest", {"x": "flag", "y": "b"}),                 # bug: "ufunc 'isnan' not supported"
-    ("anova", {"dv": "flag", "between": "g"}),          # bug: "DV must be numeric."
-    ("ancova", {"dv": "b", "between": "g", "covar": "flag, c"}),
-])
+@pytest.mark.parametrize(
+    "name, params",
+    [
+        ("ttest", {"x": "flag", "y": "b"}),  # bug: "ufunc 'isnan' not supported"
+        ("anova", {"dv": "flag", "between": "g"}),  # bug: "DV must be numeric."
+        ("ancova", {"dv": "b", "between": "g", "covar": "flag, c"}),
+    ],
+)
 def test_true_false_column_with_nulls(name, params):
     df = _stats_frame()
     assert_frame_equal(_pg(name, df, **params), _pg(name, df.with_columns(pl.col("flag").cast(pl.Float64)), **params))
@@ -180,7 +203,11 @@ def test_excel_late_text_is_not_emptied(tmp_path):
 def test_null_values_from_csv_reach_a_test(tmp_path):
     f = tmp_path / "a.csv"
     f.write_text("a,b\n1,2\nNA,3\n3,5\n4,4\n")
-    g = Graph().add("src", "source.csv", {"path": str(f), "null_values": "NA"}).add("t", "pg.ttest", {"x": "a", "y": "b"})
+    g = (
+        Graph()
+        .add("src", "source.csv", {"path": str(f), "null_values": "NA"})
+        .add("t", "pg.ttest", {"x": "a", "y": "b"})
+    )
     g.connect("src", "t", "data")
     assert preview_of(g, "t").collect().height == 1
 

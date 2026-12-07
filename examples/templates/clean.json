@@ -1,0 +1,25 @@
+{
+  "button": "Clean data",
+  "order": 5,
+  "slots": [
+    {"name": "columns", "label": "Which columns must not be empty? (click each one)", "pick": "columns"}
+  ],
+  "result": "profile",
+  "version": 1,
+  "nodes": [
+    {"id": "src", "kind": "source.auto", "x": -360, "y": 170, "params": {}},
+    {"id": "dedup", "kind": "simple.remove_duplicates", "x": 0, "y": 170, "params": {}},
+    {"id": "drop", "kind": "simple.drop_missing", "x": 360, "y": 170, "params": {"columns": "{columns}"}},
+    {"id": "profile", "kind": "stats.profile", "x": 720, "y": 170, "params": {}}
+  ],
+  "edges": [
+    {"sourceId": "src", "sourceOut": "out", "targetId": "dedup", "targetIn": "frame"},
+    {"sourceId": "dedup", "sourceOut": "out", "targetId": "drop", "targetIn": "frame"},
+    {"sourceId": "drop", "sourceOut": "out", "targetId": "profile", "targetIn": "frame"}
+  ],
+  "boxes": [
+    {"x": 0, "y": 0, "w": 320, "h": 150, "name": "1. Rows that are exact copies are removed. Delete this node if identical rows are real measurements.", "colorIdx": 0, "type": "text"},
+    {"x": 360, "y": 0, "w": 320, "h": 150, "name": "2. Rows with a blank in {columns} are removed. Blanks in other columns stay.", "colorIdx": 0, "type": "text"},
+    {"x": 720, "y": 0, "w": 320, "h": 150, "name": "3. What is left. Ask your question from this Profile's result.", "colorIdx": 0, "type": "text"}
+  ]
+}

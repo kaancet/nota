@@ -1,0 +1,31 @@
+{
+  "button": "Compare groups",
+  "order": 1,
+  "slots": [
+    {"name": "value", "label": "What did you measure?", "pick": "number"},
+    {"name": "group", "label": "What splits the groups?", "pick": "groups", "min": 2, "max": 2},
+    {"name": "subject", "label": "The same subject was measured in more than one group", "pick": "subject"}
+  ],
+  "result": "test",
+  "version": 1,
+  "nodes": [
+    {"id": "src", "kind": "source.auto", "x": -360, "y": 170, "params": {}},
+    {"id": "clean", "kind": "simple.drop_missing", "x": 0, "y": 170, "params": {"columns": "{value}, {group}, {subject}"}},
+    {"id": "sum", "kind": "simple.summarize", "x": 360, "y": 170, "params": {"by": "{group}", "metrics": "n(), mean({value}), sd({value}), sem({value}), median({value})"}},
+    {"id": "box", "kind": "sink.plot.box", "x": 360, "y": 180, "params": {"value": "{value}", "by": "{group}", "with_data": true, "showmeans": true}},
+    {"id": "test", "kind": "pg.pairwise_tests", "x": 720, "y": 170, "params": {"dv": "{value}", "within": "{group}", "subject": "{subject}"}},
+    {"id": "np", "kind": "pg.pairwise_tests", "x": 720, "y": 180, "params": {"dv": "{value}", "within": "{group}", "subject": "{subject}", "parametric": false, "effsize": "CLES"}}
+  ],
+  "edges": [
+    {"sourceId": "src", "sourceOut": "out", "targetId": "clean", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "sum", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "box", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "test", "targetIn": "data"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "np", "targetIn": "data"}
+  ],
+  "boxes": [
+    {"x": 0, "y": 0, "w": 320, "h": 150, "name": "Do the groups differ in {value}?\nRows with a missing value are removed here. Each {subject} is compared with itself: subjects missing a group are left out of the tests, several rows for one subject and group are averaged.", "colorIdx": 0, "type": "text"},
+    {"x": 360, "y": 0, "w": 320, "h": 150, "name": "1. Look first. n, mean and spread per group, and a box plot with every point (Open plot ↗).", "colorIdx": 0, "type": "text"},
+    {"x": 720, "y": 0, "w": 320, "h": 150, "name": "2. Upper node: paired t-test. Lower node: Wilcoxon signed-rank, for skewed data or outliers. Decide which one to report before looking at the p-values.", "colorIdx": 0, "type": "text"}
+  ]
+}

@@ -29,10 +29,22 @@ public partial class MainWindow : Window
     // --- run: serialize the graph, send it to the backend, show results ---
 
     // the graph-doc: nodes with their kind + inputs (edges live on the target). Shared by run/run-to-node.
-    private object BuildGraphDoc() => new
+    private object BuildGraphDoc(IEnumerable<NodeInstance>? only = null) => new { nodes = GraphNodes(only ?? _nodes) };
+
+    private List<object> GraphNodes(IEnumerable<NodeInstance> nodes) => nodes
+        .Select(n => (object)new { id = n.Id, kind = n.Type.Kind, @params = n.Params, inputs = InputsFor(n) }).ToList();
+
+    // `targets` plus everything feeding them
+    private List<NodeInstance> WithAncestors(IEnumerable<NodeInstance> targets)
     {
-        nodes = _nodes.Select(n => new { id = n.Id, kind = n.Type.Kind, @params = n.Params, inputs = InputsFor(n) }).ToList(),
-    };
+        var ids = targets.Select(n => n.Id).ToHashSet();
+        for (int before = 0; before != ids.Count;)
+        {
+            before = ids.Count;
+            ids.UnionWith(_edges.Where(e => ids.Contains(e.TargetId)).Select(e => e.SourceId).ToList());
+        }
+        return _nodes.Where(n => ids.Contains(n.Id)).ToList();
+    }
 
     private string NodeLabel(string id) => _nodes.FirstOrDefault(n => n.Id == id)?.Type.Label ?? id;
 
@@ -41,12 +53,13 @@ public partial class MainWindow : Window
     private void OnRun(object? sender, RoutedEventArgs e) => RunAll();
     private void OnRunMenu(object? sender, EventArgs e) => RunAll();
 
-    private void RunAll()
+    // the whole graph, or just `targets` and what feeds them
+    private void RunAll(IEnumerable<NodeInstance>? targets = null)
     {
         try
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            JsonElement doc = JsonSerializer.SerializeToElement(BuildGraphDoc());   // snapshot: params are mutable
+            JsonElement doc = JsonSerializer.SerializeToElement(BuildGraphDoc(targets is null ? null : WithAncestors(targets)));   // snapshot: params are mutable
             JsonElement? rr = BackendRequest("run_graph", new { graph = doc });
             if (rr is null) return;
             JsonElement resp = rr.Value;

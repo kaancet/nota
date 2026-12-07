@@ -46,7 +46,6 @@ def _collect(frame: pl.LazyFrame) -> pl.DataFrame:
 
 
 def _col_or_num(text: str) -> float | str | None:
-    """"" -> unset, "0.5" -> number, anything else -> column name."""
     if not text:
         return None
     try:
@@ -56,7 +55,6 @@ def _col_or_num(text: str) -> float | str | None:
 
 
 def _nums(text: str) -> float | list[float]:
-    """"5" -> one number, "0, 2, 4" -> a list."""
     values = [float(part) for part in str(text).split(",")]
     return values[0] if len(values) == 1 else values
 

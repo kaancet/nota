@@ -1,0 +1,40 @@
+{
+  "button": "Compare groups",
+  "order": 1,
+  "slots": [
+    {"name": "value", "label": "What did you measure?", "pick": "number"},
+    {"name": "group", "label": "What splits the groups?", "pick": "groups", "min": 3, "max": 20}
+  ],
+  "result": "test",
+  "version": 1,
+  "nodes": [
+    {"id": "src", "kind": "source.auto", "x": -360, "y": 170, "params": {}},
+    {"id": "clean", "kind": "simple.drop_missing", "x": 0, "y": 170, "params": {"columns": "{value}, {group}"}},
+    {"id": "sum", "kind": "simple.summarize", "x": 360, "y": 170, "params": {"by": "{group}", "metrics": "n(), mean({value}), sd({value}), sem({value}), median({value})"}},
+    {"id": "box", "kind": "sink.plot.box", "x": 360, "y": 180, "params": {"value": "{value}", "by": "{group}", "with_data": true, "showmeans": true}},
+    {"id": "norm", "kind": "pg.normality", "x": 720, "y": 170, "params": {"dv": "{value}", "group": "{group}"}},
+    {"id": "var", "kind": "pg.homoscedasticity", "x": 720, "y": 180, "params": {"dv": "{value}", "group": "{group}"}},
+    {"id": "test", "kind": "pg.anova", "x": 1080, "y": 170, "params": {"dv": "{value}", "between": "{group}"}},
+    {"id": "np", "kind": "pg.kruskal", "x": 1080, "y": 180, "params": {"dv": "{value}", "between": "{group}"}},
+    {"id": "post", "kind": "pg.pairwise_tests", "x": 1440, "y": 170, "params": {"dv": "{value}", "between": "{group}", "padjust": "holm"}},
+    {"id": "postnp", "kind": "pg.pairwise_tests", "x": 1440, "y": 180, "params": {"dv": "{value}", "between": "{group}", "parametric": false, "effsize": "CLES", "padjust": "holm"}}
+  ],
+  "edges": [
+    {"sourceId": "src", "sourceOut": "out", "targetId": "clean", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "sum", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "box", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "norm", "targetIn": "data"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "var", "targetIn": "data"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "test", "targetIn": "data"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "np", "targetIn": "data"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "post", "targetIn": "data"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "postnp", "targetIn": "data"}
+  ],
+  "boxes": [
+    {"x": 0, "y": 0, "w": 320, "h": 150, "name": "Do the groups differ in {value}?\nRows with a missing value are removed here. The tests need one row per subject: with many trials per subject, summarize per subject first.", "colorIdx": 0, "type": "text"},
+    {"x": 360, "y": 0, "w": 320, "h": 150, "name": "1. Look first. n, mean and spread per group, and a box plot with every point (Open plot ↗).", "colorIdx": 0, "type": "text"},
+    {"x": 720, "y": 0, "w": 320, "h": 150, "name": "2. Check assumptions. normality: is each group roughly normal? homoscedasticity: are the spreads similar? A p-value below .05 is a warning sign.", "colorIdx": 0, "type": "text"},
+    {"x": 1080, "y": 0, "w": 320, "h": 150, "name": "3. Any difference at all? Upper node: ANOVA. Lower node: Kruskal-Wallis, for skewed data or outliers. Decide which one to report before looking at the p-values.", "colorIdx": 0, "type": "text"},
+    {"x": 1440, "y": 0, "w": 320, "h": 150, "name": "4. Which groups differ? Every pair, corrected for multiple comparisons (Holm). Upper node goes with the ANOVA, lower with Kruskal-Wallis.", "colorIdx": 0, "type": "text"}
+  ]
+}

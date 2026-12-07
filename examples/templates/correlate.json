@@ -1,0 +1,28 @@
+{
+  "button": "Correlate",
+  "order": 2,
+  "slots": [
+    {"name": "x", "label": "First measure", "pick": "number"},
+    {"name": "y", "label": "Second measure", "pick": "number"}
+  ],
+  "result": "test",
+  "version": 1,
+  "nodes": [
+    {"id": "src", "kind": "source.auto", "x": -360, "y": 170, "params": {}},
+    {"id": "clean", "kind": "simple.drop_missing", "x": 0, "y": 170, "params": {"columns": "{x}, {y}"}},
+    {"id": "plot", "kind": "sink.plot.scatter", "x": 360, "y": 170, "params": {"x": "{x}", "y": "{y}"}},
+    {"id": "test", "kind": "pg.corr", "x": 720, "y": 170, "params": {"x": "{x}", "y": "{y}"}},
+    {"id": "np", "kind": "pg.corr", "x": 720, "y": 180, "params": {"x": "{x}", "y": "{y}", "method": "spearman"}}
+  ],
+  "edges": [
+    {"sourceId": "src", "sourceOut": "out", "targetId": "clean", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "plot", "targetIn": "frame"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "test", "targetIn": "data"},
+    {"sourceId": "clean", "sourceOut": "out", "targetId": "np", "targetIn": "data"}
+  ],
+  "boxes": [
+    {"x": 0, "y": 0, "w": 320, "h": 150, "name": "Do {x} and {y} move together?\nRows with a missing value are removed here. One row per subject: repeated rows of one subject make the p-value too small.", "colorIdx": 0, "type": "text"},
+    {"x": 360, "y": 0, "w": 320, "h": 150, "name": "1. Look first (Open plot ↗): a straight cloud, a curve, or a few far-off points?", "colorIdx": 0, "type": "text"},
+    {"x": 720, "y": 0, "w": 320, "h": 150, "name": "2. Upper node: Pearson r, for a straight-line relation. Lower node: Spearman, for curves that only rise or fall, or outliers. Decide which one to report before looking at the p-values.", "colorIdx": 0, "type": "text"}
+  ]
+}
