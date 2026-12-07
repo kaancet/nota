@@ -9,6 +9,7 @@ import pytest
 from helpers import preview_of
 from polars.testing import assert_frame_equal
 
+from nota import server
 from nota.core import Graph
 from nota.core.registry import REGISTRY
 from nota.nodes.stats import profile
@@ -138,3 +139,47 @@ def test_multivariate_ttest_takes_several_columns(y, paired):
     got = _pg("multivariate_ttest", df, X="a, b", Y=y, paired=paired)
     arrays = [df.select("a", "b").to_numpy()] + ([df.select("c", "d").to_numpy()] if y else [])
     assert got["pval"][0] == pytest.approx(pg.multivariate_ttest(*arrays, paired=paired)["pval"].iloc[0])
+
+
+@pytest.mark.parametrize("text", ['[{"v":1},{"v":1.5}]', '[\n  {"v": 1},\n  {"v": 1.5}\n]\n'])
+def test_json_array_file_reads_instead_of_killing_the_backend(tmp_path, text):
+    # bug: a one-line array made polars panic, which ended the server process
+    f = tmp_path / "a.json"
+    f.write_text(text)
+    g = Graph().add("src", "source.auto", {"path": str(f)}).add("pv", "sink.preview")
+    g.connect("src", "pv", "frame")
+    assert preview_of(g)["rows"] == [[1.0], [1.5]]
+
+
+def test_polars_panic_becomes_an_error_response(monkeypatch):
+    def boom(params):
+        raise pl.exceptions.PanicException("boom")
+
+    monkeypatch.setitem(server.HANDLERS, "server_info", boom)
+    assert "boom" in server.handle({"id": 1, "method": "server_info"})["error"]["message"]
+
+
+def test_ndjson_late_float_is_not_truncated(tmp_path):
+    # bug: types guessed from the first 100 rows, a later 1.5 was read as 1
+    f = tmp_path / "a.ndjson"
+    f.write_text('{"v":1}\n' * 200 + '{"v":1.5}\n')
+    assert REGISTRY["source.ndjson"].invoke({}, {"path": str(f)}).collect()["v"][-1] == 1.5
+
+
+def test_excel_late_text_is_not_emptied(tmp_path):
+    # bug: types sampled from the first 1000 rows, a later "<0.1" became null
+    xlsxwriter = pytest.importorskip("xlsxwriter")
+    f = tmp_path / "a.xlsx"
+    with xlsxwriter.Workbook(f) as wb:
+        ws = wb.add_worksheet()
+        for i, v in enumerate(["v"] + [1] * 1200 + ["<0.1"]):
+            ws.write(i, 0, v)
+    assert REGISTRY["source.excel"].invoke({}, {"path": str(f)}).collect()["v"][-1] == "<0.1"
+
+
+def test_null_values_from_csv_reach_a_test(tmp_path):
+    f = tmp_path / "a.csv"
+    f.write_text("a,b\n1,2\nNA,3\n3,5\n4,4\n")
+    g = Graph().add("src", "source.csv", {"path": str(f), "null_values": "NA"}).add("t", "pg.ttest", {"x": "a", "y": "b"})
+    g.connect("src", "t", "data")
+    assert preview_of(g, "t").collect().height == 1

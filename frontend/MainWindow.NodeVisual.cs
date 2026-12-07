@@ -361,7 +361,7 @@ public partial class MainWindow : Window
     }
 
     // params that take free text but are NOT column names -> keep a plain textbox (no column dropdown)
-    private static readonly HashSet<string> _notColumns = new() { "path", "preset", "separator", "sheet_name" };
+    private static readonly HashSet<string> _notColumns = new() { "path", "preset", "separator", "sheet_name", "null_values" };
 
     // a string/any param with no fixed choices and no special widget is (probably) a column name
     private static bool WantsColumnComplete(ParamSpec p) =>

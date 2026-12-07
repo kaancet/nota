@@ -3,7 +3,7 @@
   "nodes": [
     {
       "id": "n1",
-      "kind": "source.auto",
+      "kind": "source.excel",
       "x": 40,
       "y": 60,
       "params": {

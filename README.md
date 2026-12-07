@@ -47,8 +47,8 @@ The app starts the Python backend from `.venv` automatically. If it cannot find 
 
 ## 60-second tour
 
-1. **File ▸ Open Data File…** (⌘⇧O / Ctrl+Shift+O) or drag a file onto the canvas. Supported: CSV, TSV, Parquet, JSON-lines, Arrow/Feather, Excel (first sheet; other sheets via the *excel* node, see [tutorial 5](docs/tutorials/05-excel-workflow.md)).
-   > when directly opening a data file nota automatically adds a *Read File* node and a *Profile Data* node and runs them: you see every column's type, missing values and range straight away.
+1. **File ▸ Open Data File…** (⌘⇧O / Ctrl+Shift+O) or drag a file onto the canvas. Supported: CSV, TSV, Parquet, JSON-lines, Arrow/Feather, Excel (first sheet; set `sheet_name` for another, see [tutorial 5](docs/tutorials/05-excel-workflow.md)).
+   > when directly opening a data file nota automatically adds the reader for that format (*Read CSV*, *Read Excel*, …) and a *Profile Data* node and runs them: you see every column's type, missing values and range straight away.
 2. Add steps from the **palette** on the left: double-click a card, drag it onto the canvas, or press **Shift+A** to search.
 3. **Wire** them: drag from a node's output dot (right) to the next node's input dot (left). When a node is highlighted with green it means the data types match, if it's red, it means a type mismatch.
 4. Fill in the node's boxes. Column names autocomplete from the table wired into the node.

@@ -83,7 +83,7 @@ public partial class MainWindow : Window
         OpenDataFiles(files.Select(f => f.Path.LocalPath), at.X, at.Y);
     }
 
-    // one Source+Profile pair per file, stacked 160px apart; the last profile is selected and run
+    // one Source+Profile pair per file, stacked by node height; the last profile is selected and run
     private void OpenDataFiles(IEnumerable<string> paths, double x, double y)
     {
         List<string> list = paths.ToList();
@@ -92,9 +92,8 @@ public partial class MainWindow : Window
             LoadGraph(System.IO.File.ReadAllText(list[0]));   // a dropped graph just loads
             return;
         }
-        NodeType? src = _allTypes.FirstOrDefault(t => t.Kind == "source.auto");
         NodeType? prof = _allTypes.FirstOrDefault(t => t.Kind == "stats.profile");
-        if (src is null || prof is null) { SetStatus("backend lacks source.auto / stats.profile", StatusKind.Error); return; }
+        if (prof is null) { SetStatus("backend lacks stats.profile", StatusKind.Error); return; }
 
         var ok = list.Where(p => DataExts.Contains(System.IO.Path.GetExtension(p).ToLowerInvariant())).ToList();
         foreach (string bad in list.Except(ok))
@@ -104,13 +103,19 @@ public partial class MainWindow : Window
         Snapshot();   // one undo step for the whole drop
         NodeInstance? lastProfile = null;
         var pairs = new List<(NodeInstance s, NodeInstance p)>();
+        double yy = y;
         for (int i = 0; i < ok.Count; i++)
         {
-            double yy = y + i * 160;
+            // the node for this format, so its own options (separator, sheet, ...) are right there
+            string ext = System.IO.Path.GetExtension(ok[i]).ToLowerInvariant();
+            string kind = SourceExts.First(kv => kv.Key != "source.auto" && kv.Value.Contains(ext)).Key;
+            NodeType src = _allTypes.First(t => t.Kind == kind);
             NodeInstance s = AddNode(src, x, yy, $"n{_nextId++}•", new() { ["path"] = ok[i] });
             NodeInstance p = AddNode(prof, x + 320, yy, $"n{_nextId++}•");
             pairs.Add((s, p));
             lastProfile = p;
+            NodeCanvas.UpdateLayout();   // source nodes differ in height (Read CSV is tall)
+            yy += Math.Max(160, (NodeBox(s)?.Bounds.Height ?? 0) + 40);
         }
         NodeCanvas.UpdateLayout();   // dots only have positions after a layout pass
         foreach ((NodeInstance s, NodeInstance p) in pairs)

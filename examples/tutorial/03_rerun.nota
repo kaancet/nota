@@ -3,7 +3,7 @@
   "nodes": [
     {
       "id": "n1",
-      "kind": "source.auto",
+      "kind": "source.csv",
       "x": 40,
       "y": 120,
       "params": {

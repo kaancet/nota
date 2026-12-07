@@ -42,6 +42,9 @@ from nota.core.registry import REGISTRY
 
 # load_user_nodes() is called in main() so tests don't read ~/.nota
 
+# a polars panic is a BaseException: uncaught, it ends the backend process
+_ERRORS = (Exception, pl.exceptions.PanicException)
+
 # Bump on any change to the message shapes (see PROTOCOL.md):
 #   minor -> additive/backward-compatible (new optional field or method)
 #   major -> breaking (renamed/removed field, changed meaning)
@@ -92,7 +95,7 @@ def _run_capture(graph: Graph) -> tuple[dict, dict, dict]:
             warnings.simplefilter("always")
             try:
                 cache[nid] = spec.invoke(inbound, n.params)
-            except Exception as e:  # noqa: BLE001 -- report, don't kill the session
+            except _ERRORS as e:  # report, don't kill the session
                 loggr.warning("node %s (%s) failed: %s", nid, n.kind, e)
                 errors[nid] = {"error": f"{type(e).__name__}: {e}"}
                 cache[nid] = None
@@ -124,11 +127,11 @@ def _run_graph(params: dict) -> dict:
             heads = pl.collect_all([v.head(n + 1) for _, v in lazies])
             for (nid, _), head in zip(lazies, heads):
                 out[nid] = frame_payload(head, n, schemas[nid], nrows=None)
-        except Exception:  # noqa: BLE001 -- fallback to per-node preview
+        except _ERRORS:  # fallback to per-node preview
             for nid, v in lazies:
                 try:
                     out[nid] = preview(v, n)
-                except Exception as e:  # noqa: BLE001
+                except _ERRORS as e:
                     out[nid] = {"error": f"{type(e).__name__}: {e}"}
 
     for nid in g.nodes:
@@ -288,7 +291,7 @@ def handle(request: dict) -> dict:
         return {"id": rid, "error": {"message": f"unknown method {request.get('method')!r}"}}
     try:
         return {"id": rid, "result": fn(request.get("params") or {})}
-    except Exception as e:  # noqa: BLE001 -- every error becomes a response, never a crash
+    except _ERRORS as e:  # every error becomes a response, never a crash
         loggr.exception("method %r failed", request.get("method"))
         return {"id": rid, "error": {"message": f"{type(e).__name__}: {e}"}}
 

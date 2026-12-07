@@ -5,6 +5,7 @@ of a confusing failure deep inside a later collect.
 
 import json
 from pathlib import Path
+from typing import Literal
 
 import polars as pl
 
@@ -15,6 +16,10 @@ def _require(path: str) -> str:
     if "*" not in path and not Path(path).exists():  # "*" -> a glob, let polars resolve it
         raise FileNotFoundError(f"no such file: {path}")
     return path
+
+
+def _values(text: str) -> list[str]:
+    return [v.strip() for v in (text or "").split(",") if v.strip()]
 
 
 @node("source.sample", "Source")
@@ -30,9 +35,51 @@ def sample() -> pl.LazyFrame:
 
 
 @node("source.csv", "Source")
-def read_csv(path: str, *, separator: str = ",", has_header: bool = True) -> pl.LazyFrame:
-    """Scan a CSV/TSV file lazily."""
-    return pl.scan_csv(_require(path), separator=separator, has_header=has_header)
+def read_csv(
+    path: str,
+    *,
+    separator: str = "",
+    has_header: bool = True,
+    skip_rows: int = 0,
+    null_values: str = "",
+    decimal_comma: bool = False,
+    encoding: Literal["utf8", "utf8-lossy", "cp1252", "latin-1", "utf-16"] = "utf8",
+    try_parse_dates: bool = False,
+    type_rows: int = 100,
+) -> pl.LazyFrame:
+    """Scan a CSV/TSV file lazily.
+
+    Parameters
+    ----------
+    separator
+        Column separator. Blank: tab for .tsv files, comma otherwise.
+    skip_rows
+        Lines to ignore above the header (instrument or software preamble).
+    null_values
+        Comma-separated values that mean "missing", e.g. NA, -, -999. Applies to every column.
+    decimal_comma
+        Read 3,14 as a number. Such files usually need separator ";".
+    encoding
+        Change it if the file fails with "invalid utf-8". Other than utf8 / utf8-lossy, the whole file is
+        loaded into memory.
+    try_parse_dates
+        Turn date-like text into real dates.
+    type_rows
+        Rows used to guess each column's type. 0: all rows (slower on big files).
+    """
+    separator = separator or ("\t" if path.lower().endswith(".tsv") else ",")
+    kw = {
+        "separator": "\t" if separator == "\\t" else separator,  # a typed \t
+        "has_header": has_header,
+        "skip_rows": skip_rows or 0,  # a cleared number field arrives as None
+        "null_values": _values(null_values) or None,
+        "decimal_comma": decimal_comma,
+        "try_parse_dates": try_parse_dates,
+        "infer_schema_length": type_rows or None,  # None = all rows (polars' own 0 = everything is text)
+    }
+    if encoding.startswith("utf8"):
+        return pl.scan_csv(_require(path), encoding=encoding, **kw)
+    return pl.read_csv(_require(path), encoding=encoding, **kw).lazy()  # scan_csv only knows utf8
 
 
 @node("source.parquet", "Source")
@@ -43,8 +90,14 @@ def read_parquet(path: str) -> pl.LazyFrame:
 
 @node("source.ndjson", "Source")
 def read_ndjson(path: str) -> pl.LazyFrame:
-    """Scan a newline-delimited JSON file lazily."""
-    return pl.scan_ndjson(_require(path))
+    """Scan a newline-delimited JSON file lazily. A file holding one JSON array of records works too."""
+    # types come from all rows: guessing from the first 100 silently cut a later 1.5 down to 1
+    if "*" not in path:
+        with open(_require(path), "rb") as f:
+            head = f.read(4096).removeprefix(b"\xef\xbb\xbf").lstrip()
+        if head.startswith(b"["):  # scan_ndjson panics on an array
+            return pl.read_json(path, infer_schema_length=None).lazy()
+    return pl.scan_ndjson(path, infer_schema_length=None)
 
 
 @node("source.ipc", "Source")
@@ -54,10 +107,51 @@ def read_ipc(path: str) -> pl.LazyFrame:
 
 
 @node("source.excel", "Source")
-def read_excel(path: str, *, sheet_name: str = "") -> pl.LazyFrame:
-    """Read an Excel sheet (eager -> .lazy()). Needs the 'fastexcel' extra."""
-    df = pl.read_excel(_require(path), sheet_name=sheet_name or None)
-    return df.lazy()
+def read_excel(path: str, *, sheet_name: str = "", skip_rows: int = 0, null_values: str = "") -> pl.LazyFrame:
+    """Read an Excel sheet (eager -> .lazy()). Needs the 'fastexcel' extra.
+
+    Parameters
+    ----------
+    sheet_name
+        Sheet to read. Blank: the first one.
+    skip_rows
+        Rows above the header row (title or notes block).
+    null_values
+        Comma-separated values that mean "missing", e.g. -, -999. Applies to every column.
+    """
+    df = pl.read_excel(
+        _require(path),
+        sheet_name=sheet_name or None,
+        read_options={"header_row": skip_rows} if skip_rows else None,
+        infer_schema_length=None,  # all rows: a late "<0.1" in a number column was silently emptied
+    )
+    return _drop_values(df, _values(null_values)).lazy()
+
+
+def _drop_values(df: pl.DataFrame, values: list[str]) -> pl.DataFrame:
+    """read_excel has no null_values -> blank them afterwards, in text and number columns."""
+    if not values:
+        return df
+    numbers = []
+    for v in values:
+        try:
+            numbers.append(float(v))
+        except ValueError:
+            pass
+    out = []
+    for s in df.iter_columns():
+        if s.dtype == pl.String and s.is_in(values).any():
+            s = s.set(s.is_in(values), None)
+            for dtype in (pl.Int64, pl.Float64):  # the marker was what made this column text
+                try:
+                    s = s.cast(dtype)
+                    break
+                except pl.exceptions.InvalidOperationError:
+                    pass
+        elif s.dtype.is_numeric() and numbers:
+            s = s.set(s.cast(pl.Float64).is_in(numbers), None)
+        out.append(s)
+    return pl.DataFrame(out)
 
 
 @node("source.json", "Source")
@@ -89,5 +183,4 @@ def read_auto(path: str) -> pl.LazyFrame:
     reader = _BY_EXT.get(ext)
     if reader is None:
         raise ValueError(f"unknown extension {ext!r}; known: {sorted(_BY_EXT)}")
-    kw = {"separator": "\t"} if ext == ".tsv" else {}
-    return reader(path, **kw)
+    return reader(path)
