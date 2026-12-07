@@ -26,7 +26,7 @@ The idea behind nota is to have a visual tool to create data analysis pipelines 
 
 ### Installer
 
-You can find the latest installer in the
+You can find the latest zipped version in the [Releases](https://github.com/kaancet/nota/releases)
 
 ### From source code
 
