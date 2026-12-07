@@ -39,7 +39,7 @@ ARRAY_ARGS: dict[str, list[str]] = {
     "anderson": ["x"],
     "linear_regression": ["X", "y"],
     "logistic_regression": ["X", "y"],
-    "multivariate_ttest": ["X"],
+    "multivariate_ttest": ["X", "Y"],  # both take several columns: "a, b"
 }
 
 # nicer dropdowns for the string options pingouin doesn't annotate
@@ -52,13 +52,35 @@ CHOICES: dict[str, list[str]] = {
 
 
 # params that take one column name or a list of them (two-way ANOVA etc.) -> "a, b" is split
-LIST_ARGS = {"between", "within", "covar"}
+LIST_ARGS = {"between", "within", "covar", "dvs"}
 
 CHI2_TABLES = ["stats", "observed", "expected"]
 
+# nan_policy dropdowns; the allowed values differ per function
+NAN_POLICY = {
+    "pairwise_tests": ["listwise", "pairwise"],
+    "pairwise_corr": ["pairwise", "listwise"],
+    "cronbach_alpha": ["pairwise", "listwise"],
+    "intraclass_corr": ["raise", "omit"],
+    "homoscedasticity": ["propagate", "omit", "raise"],
+    "wilcoxon": ["propagate", "omit", "raise"],
+    "mwu": ["propagate", "omit", "raise"],
+}
+# the ones taking it through **kwargs, which reflection can't see -> (our default, blurb)
+NAN_KWARG = {
+    "homoscedasticity": ("omit", "'omit' leaves missing values out, 'propagate' gives an empty result, 'raise' errors."),
+    "wilcoxon": ("propagate", ""),
+    "mwu": ("propagate", ""),
+}
 
-def _split_names(name: str, value: Any, columns: Any) -> Any:
-    if name in LIST_ARGS and isinstance(value, str) and "," in value and value not in columns:
+# rows with a missing value in these params' columns are dropped first: pingouin errors or answers wrongly
+DROP_NULLS = {"anderson": ("x",), "box_m": ("dvs",), "chi2_independence": ("x", "y"), "chi2_mcnemar": ("x", "y")}
+# params naming measured values: a true/false column with nulls reaches pandas as objects -> send numbers
+VALUE_ARGS = ("x", "y", "X", "Y", "m", "dv", "dvs", "covar", "scores", "ratings")
+
+
+def _split_names(name: str, value: Any, columns: Any, list_args: set[str] = LIST_ARGS) -> Any:
+    if name in list_args and isinstance(value, str) and "," in value and value not in columns:
         return [part.strip() for part in value.split(",") if part.strip()]
     return value
 
@@ -125,20 +147,35 @@ class PingouinSpec:
     doc_url: str | None = None  # pingouin API page
 
     def invoke(self, inbound: dict[str, list], params: dict) -> Any:
-        pdf = inbound["data"][0].collect().to_pandas()
-
         def use(name: str) -> bool:  # skip blank/None params -> pingouin uses its own default
             v = params.get(name)
             return v is not None and v != ""
 
         name = self.kind.split(".", 1)[1]
+        df = inbound["data"][0].collect()
+        list_args = LIST_ARGS | {"X", "Y"} if name == "multivariate_ttest" else LIST_ARGS
+
+        def value(arg: str) -> Any:
+            return _split_names(arg, params[arg], df.columns, list_args)
+
+        def named(args: tuple[str, ...]) -> list[str]:  # the frame columns those params point at
+            values = [value(a) for a in args if use(a)]
+            return [c for v in values for c in (v if isinstance(v, list) else [v]) if c in df.columns]
+
+        if drop := named(DROP_NULLS.get(name, ())):
+            df = df.fill_nan(None).drop_nulls(drop)
+        flags = {c for c in named(VALUE_ARGS) if df[c].dtype == pl.Boolean and df[c].null_count()}
+        pdf = df.with_columns(pl.col(list(flags)).cast(pl.Float64)).to_pandas()
+
         if name == "chi2_independence":
             return self._chi2(pdf, {p.name: params[p.name] for p in self.params if use(p.name)})
         if self.data_style:
-            kw = {p.name: _split_names(p.name, params[p.name], pdf.columns) for p in self.params if use(p.name)}
+            kw = {p.name: value(p.name) for p in self.params if use(p.name)}
+            if name == "homoscedasticity":
+                kw.setdefault("nan_policy", NAN_KWARG[name][0])  # also for graphs saved without it
             res = self.fn(data=pdf, **kw)
         else:
-            arrs = [pdf[params[a]] for a in self.array_args if use(a)]
+            arrs = [pdf[value(a)] for a in self.array_args if use(a)]
             kw = {p.name: params[p.name] for p in self.params if p.name not in self.array_args and use(p.name)}
             res = self.fn(*arrs, **kw)
         return _with_apa(name, res)
@@ -177,9 +214,17 @@ class PingouinSpec:
 def _document(spec: PingouinSpec, name: str) -> PingouinSpec:
     """Per-param docs, Examples and docs link from pingouin's numpydoc docstring (same parser polars nodes use)."""
     pdocs, spec.examples = _parse_numpydoc(inspect.getdoc(spec.fn) or "")
+    lead = "Column names, comma-separated." if name == "multivariate_ttest" else "Column name."
     for p in spec.params:
         blurb = pdocs.get(p.name, "")
-        p.doc = f"Column name. {blurb}".strip() if p.name in spec.array_args else blurb
+        p.doc = f"{lead} {blurb}".strip() if p.name in spec.array_args else blurb
+    if name in NAN_KWARG:
+        default, blurb = NAN_KWARG[name]
+        spec.params.append(ParamSpec("nan_policy", "str", default, False))
+        spec.params[-1].doc = blurb
+    for p in spec.params:
+        if p.name == "nan_policy":
+            p.choices = NAN_POLICY.get(name)  # one pingouin adds later stays free text
     spec.inputs[0].doc = pdocs.get("data", "")
     spec.doc_url = f"https://pingouin-stats.org/generated/pingouin.{name}.html"
     return spec
@@ -203,7 +248,8 @@ def _build(fn: Callable, name: str) -> PingouinSpec | None:
 
     if name in ARRAY_ARGS:  # array-style: arrays -> column-name params
         array_args = ARRAY_ARGS[name]
-        params = [ParamSpec(a, "str", "", True) if a in array_args else _pspec(p) for a, p in [(p.name, p) for p in ps]]
+        # `Y` (multivariate_ttest only) is optional: blank = one-sample test
+        params = [ParamSpec(a, "str", "", a != "Y") if a in array_args else _pspec(p) for a, p in [(p.name, p) for p in ps]]
         return _document(PingouinSpec(f"pg.{name}", fn, False, array_args, params, doc=doc), name)
 
     return None  # array-style without a translation -> skip

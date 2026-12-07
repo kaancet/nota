@@ -25,12 +25,13 @@ def profile(frame: pl.LazyFrame) -> pl.LazyFrame:
     rows = []
     for name, s in zip(df.columns, df.iter_columns()):
         simple = not isinstance(s.dtype, (pl.List, pl.Array, pl.Struct, pl.Object))
+        ordered = simple and s.dtype != pl.Null   # polars has no min/max for an all-null Null column
         nulls = s.null_count()
         rows.append({
             "column": name, "dtype": str(s.dtype), "rows": n, "nulls": nulls,
             "null_pct": round(100 * nulls / n, 1) if n else 0.0,
             "unique": s.drop_nulls().n_unique() if simple else None,
-            "min": _str(s.min()) if simple else None, "max": _str(s.max()) if simple else None,
+            "min": _str(s.min()) if ordered else None, "max": _str(s.max()) if ordered else None,
         })
     schema = {"column": pl.Utf8, "dtype": pl.Utf8, "rows": pl.Int64, "nulls": pl.Int64,
               "null_pct": pl.Float64, "unique": pl.Int64, "min": pl.Utf8, "max": pl.Utf8}
