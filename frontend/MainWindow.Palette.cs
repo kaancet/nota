@@ -427,7 +427,8 @@ public partial class MainWindow : Window
         {
             List<string> paths = dropped.Select(f => f.Path.LocalPath).ToList();
             // one data file dropped on a source node -> re-run setup; anything else -> new nodes
-            if (paths.Count == 1 && !paths[0].EndsWith(".nota", StringComparison.OrdinalIgnoreCase) && SourceAt(w) is { } source)
+            if (paths.Count == 1 && !paths[0].EndsWith(".nota", StringComparison.OrdinalIgnoreCase)
+                && !System.IO.Directory.Exists(paths[0]) && SourceAt(w) is { } source)
                 ReplaceSource(source, paths[0]);
             else
                 OpenDataFiles(paths, w.X, w.Y);

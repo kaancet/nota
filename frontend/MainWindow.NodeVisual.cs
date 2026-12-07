@@ -325,7 +325,7 @@ public partial class MainWindow : Window
         AddEditHistory(field);   // one undo entry per focus session, not per keystroke
 
         // a "path" param gets a Browse… button that opens the OS file picker
-        bool isPath = p.Name is "path" or "preset";
+        bool isPath = p.Name is "path" or "preset" or "folder";
         field.Tag = p.Name;   // lets ReplaceSource find the path field
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions(isPath ? "Auto,*,Auto" : "Auto,*") };
         Grid.SetColumn(label, 0);
@@ -341,7 +341,11 @@ public partial class MainWindow : Window
                 Content = "…", FontSize = 11, Height = 22, MinHeight = 0,
                 Padding = new Thickness(6, 0), Margin = new Thickness(4, 0, 0, 0),
             };
-            browse.Click += (_, _) => BrowseForPath(field, p.Name == "preset");   // fire the async picker
+            browse.Click += (_, _) =>   // fire the async picker
+            {
+                if (p.Name == "folder") BrowseForFolder(field);
+                else BrowseForPath(field, p.Name == "preset");
+            };
             Grid.SetColumn(browse, 2);
             row.Children.Add(browse);
         }
@@ -361,7 +365,7 @@ public partial class MainWindow : Window
     }
 
     // params that take free text but are NOT column names -> keep a plain textbox (no column dropdown)
-    private static readonly HashSet<string> _notColumns = new() { "path", "preset", "separator", "sheet_name", "null_values" };
+    private static readonly HashSet<string> _notColumns = new() { "path", "preset", "separator", "sheet_name", "null_values", "folder" };
 
     // a string/any param with no fixed choices and no special widget is (probably) a column name
     private static bool WantsColumnComplete(ParamSpec p) =>
@@ -433,6 +437,14 @@ public partial class MainWindow : Window
 
     // open the OS file picker and drop the chosen path into the field (async: don't freeze the UI);
     // a figure-preset field opens in the presets folder and shows only .json files
+    private static async void BrowseForFolder(TextBox field)
+    {
+        if (TopLevel.GetTopLevel(field) is not { } top) return;
+        IReadOnlyList<IStorageFolder> folders = await top.StorageProvider.OpenFolderPickerAsync(
+            new FolderPickerOpenOptions { Title = "Select a folder", AllowMultiple = false });
+        if (folders.Count > 0) field.Text = folders[0].Path.LocalPath;
+    }
+
     private static async void BrowseForPath(TextBox field, bool preset = false)
     {
         TopLevel? top = TopLevel.GetTopLevel(field);   // the window this field lives in
@@ -600,7 +612,7 @@ public partial class MainWindow : Window
     {
         "str" => text,
         "int" => long.TryParse(text, out long l) ? l : (object?)null,
-        "float" => double.TryParse(text, out double d) ? d : (object?)null,
+        "float" => TryNumber(text, out double d) ? d : (object?)null,
         "bool" => bool.TryParse(text, out bool b) ? b : (object?)null,
         "json" => TryJson(text),
         _ => ParseLoose(text),   // "auto"
@@ -630,7 +642,7 @@ public partial class MainWindow : Window
     private static object? Coerce(string s, string type) => type switch
     {
         "int" => long.TryParse(s, out long l) ? l : (object?)null,
-        "float" => double.TryParse(s, out double d) ? d : (object?)null,
+        "float" => TryNumber(s, out double d) ? d : (object?)null,
         "any" => ParseLoose(s),
         _ => s,   // str
     };
@@ -660,10 +672,14 @@ public partial class MainWindow : Window
     }
 
     // "any"-typed text: try to read it as a number/bool, else keep the string
+    // "0.5" and "0,5" are both a half, whatever the system locale (a plain TryParse reads "0.5" as 5 on comma locales)
+    private static bool TryNumber(string s, out double d) => double.TryParse(
+        s.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d);
+
     private static object? ParseLoose(string s)
     {
         if (long.TryParse(s, out long l)) return l;
-        if (double.TryParse(s, out double d)) return d;
+        if (TryNumber(s, out double d)) return d;
         if (bool.TryParse(s, out bool b)) return b;
         return s;
     }

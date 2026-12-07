@@ -8,6 +8,7 @@ No `from __future__ import annotations` here: the registry reads `Literal[...]` 
 build dropdowns, and string annotations would not resolve against this module's names.
 """
 
+import datetime as dt
 import re
 from operator import eq, ge, gt, le, lt, ne
 from typing import Literal
@@ -534,3 +535,333 @@ def append_rows(
             f"only in bottom: {sorted(set(b) - set(a))}). Choose 'any columns' to fill gaps with missing."
         )
     return pl.concat([top, bottom], how="vertical_relaxed" if how == "same columns" else "diagonal_relaxed")
+
+
+# ---- Dates -----------------------------------------------------------------
+
+
+def _date_column(frame: pl.LazyFrame, column: str, what: str, kinds=(pl.Date, pl.Datetime)) -> str:
+    (col,) = _names(frame, column, what)
+    dtype = frame.collect_schema()[col]
+    if dtype.base_type() not in kinds:
+        wanted = " or ".join(k.__name__.lower() for k in kinds)
+        raise ValueError(f"{what}: column {col!r} is {dtype}, needs a {wanted}. Use Change type first.")
+    return col
+
+
+_PARTS = {
+    "year": lambda c: c.dt.year(),
+    "quarter": lambda c: c.dt.quarter(),
+    "month": lambda c: c.dt.month(),
+    "month name": lambda c: c.dt.strftime("%B"),
+    "week": lambda c: c.dt.week(),
+    "day": lambda c: c.dt.day(),
+    "weekday": lambda c: c.dt.weekday(),
+    "weekday name": lambda c: c.dt.strftime("%A"),
+    "hour": lambda c: c.dt.hour(),
+    "minute": lambda c: c.dt.minute(),
+}
+
+
+@node("simple.date_part", "Basics")
+def date_part(
+    frame: pl.LazyFrame,
+    *,
+    column: str = "",
+    part: Literal["year", "quarter", "month", "month name", "week", "day", "weekday", "weekday name", "hour",
+                  "minute"] = "month",
+) -> pl.LazyFrame:
+    """Take one part of a date into a new column, e.g. to group by month.
+
+    Parameters
+    ----------
+    column
+        A date or datetime column.
+    part
+        week is the ISO week (1 January can fall in week 53); weekday counts 1 = Monday.
+    """
+    kinds = (pl.Datetime, pl.Time) if part in ("hour", "minute") else (pl.Date, pl.Datetime)
+    col = _date_column(frame, column, "Date part", kinds)
+    return frame.with_columns(_PARTS[part](pl.col(col)).alias(f"{col}_{part.replace(' ', '_')}"))
+
+
+_SECONDS = {"seconds": 1, "minutes": 60, "hours": 3600, "days": 86400, "weeks": 604800, "years": 86400 * 365.25}
+
+
+@node("simple.time_since", "Basics")
+def time_since(
+    frame: pl.LazyFrame,
+    *,
+    column: str = "",
+    since: str = "",
+    by: str = "",
+    unit: Literal["days", "weeks", "years", "hours", "minutes", "seconds"] = "days",
+) -> pl.LazyFrame:
+    """Time elapsed up to each row's date, e.g. days since each subject's first session.
+
+    Parameters
+    ----------
+    column
+        A date or datetime column.
+    since
+        Blank: the earliest date (per group, if `by` is set). Or another date column, or a date such as 2026-01-31.
+    by
+        Only used when `since` is blank: measure from the earliest date within each group.
+    unit
+        Unit of the result. A year is 365.25 days.
+    """
+    what = "Time since"
+    col = _date_column(frame, column, what)
+    since, groups = (since or "").strip(), _names(frame, by, what, blank_ok=True)
+    when = pl.col(col).cast(pl.Datetime("us"))
+    if not since:
+        start = when.min().over(groups) if groups else when.min()
+    elif since in frame.collect_schema().names():
+        start = pl.col(_date_column(frame, since, what)).cast(pl.Datetime("us"))
+    else:
+        try:
+            start = pl.lit(dt.datetime.fromisoformat(since), dtype=pl.Datetime("us"))
+        except ValueError:
+            raise ValueError(f"{what}: {since!r} is neither a column nor a date like 2026-01-31") from None
+    elapsed = (when - start).dt.total_microseconds() / (_SECONDS[unit] * 1_000_000)
+    return frame.with_columns(elapsed.alias(f"{col}_{unit}_since"))
+
+
+# ---- Derived columns ---------------------------------------------------------
+
+
+@node("simple.bin", "Basics")
+def cut_ranges(
+    frame: pl.LazyFrame,
+    *,
+    column: str = "",
+    method: Literal["my edges", "equal width", "equal count"] = "my edges",
+    edges: str = "",
+    bins: int = 4,
+    labels: str = "",
+) -> pl.LazyFrame:
+    """Sort numbers into ranges, e.g. age bands. A value on an edge goes into the upper range.
+
+    Parameters
+    ----------
+    column
+        A numeric column.
+    method
+        `my edges` uses the numbers in edges; the others make `bins` ranges of equal width, or holding
+        about equally many rows.
+    edges
+        Rising numbers between ranges, e.g. 30, 50 gives under 30, 30 to under 50, 50 and over.
+    bins
+        Number of ranges for the equal methods.
+    labels
+        Optional names for the ranges, lowest first, e.g. young, middle, old.
+    """
+    what = "Cut into ranges"
+    (col,) = _names(frame, column, what)
+    if not frame.collect_schema()[col].is_numeric():
+        raise ValueError(f"{what}: column {col!r} is not numeric")
+    c = pl.col(col).fill_nan(None)
+    if method == "my edges":
+        try:
+            breaks = [float(v) for v in (edges or "").split(",") if v.strip()]
+        except ValueError:
+            raise ValueError(f"{what}: edges must be numbers, got {edges!r}") from None
+        if not breaks or breaks != sorted(set(breaks)):
+            raise ValueError(f"{what}: give rising edges, e.g. 30, 50")
+    else:
+        if not bins or bins < 2:
+            raise ValueError(f"{what}: bins must be 2 or more")
+        if method == "equal width":
+            lo, hi = frame.select(lo=c.min(), hi=c.max()).collect().row(0)
+            found = [] if lo is None else [lo + i * (hi - lo) / bins for i in range(1, bins)]
+        else:
+            found = frame.select(c.quantile(i / bins, "linear").alias(str(i)) for i in range(1, bins)).collect().row(0)
+        breaks = sorted({v for v in found if v is not None})
+        if not breaks:
+            raise ValueError(f"{what}: column {col!r} has no values to split")
+    names = [v.strip() for v in (labels or "").split(",") if v.strip()]
+    if not names:
+        ends = ["-inf", *(f"{b:g}" for b in breaks), "inf"]
+        names = [f"[{a}, {b})" for a, b in zip(ends, ends[1:])]
+    if len(names) != len(breaks) + 1 or len(set(names)) != len(names):
+        raise ValueError(f"{what}: need {len(breaks) + 1} different labels, one per range, got {names}")
+    cut = c.cut(breaks, labels=names, left_closed=True).cast(pl.Enum(names))  # Enum: sorts low to high
+    return frame.with_columns(cut.alias(f"{col}_range"))
+
+
+@node("simple.rank", "Basics")
+def rank_rows(
+    frame: pl.LazyFrame,
+    *,
+    column: str = "",
+    by: str = "",
+    descending: bool = False,
+    ties: Literal["average", "min", "dense", "ordinal"] = "average",
+) -> pl.LazyFrame:
+    """Add each row's rank (1 = smallest). Missing values stay missing.
+
+    Parameters
+    ----------
+    column
+        Column to rank.
+    by
+        Rank within each of these groups (comma-separated). Blank = the whole table.
+    descending
+        1 = largest.
+    ties
+        Equal values: share the average rank, all take the lowest (min / dense leaves no gaps), or
+        number them in row order (ordinal).
+    """
+    (col,) = _names(frame, column, "Rank")
+    groups = _names(frame, by, "Rank", blank_ok=True)
+    c = pl.col(col).fill_nan(None) if frame.collect_schema()[col].is_float() else pl.col(col)
+    rank = c.rank(ties, descending=descending)
+    return frame.with_columns((rank.over(groups) if groups else rank).alias(f"{col}_rank"))
+
+
+_FROM_START = 2**31 - 1  # a window longer than any table = cumulative
+
+
+@node("simple.running", "Basics")
+def running(
+    frame: pl.LazyFrame,
+    *,
+    column: str = "",
+    function: Literal["mean", "sum", "min", "max", "median", "sd", "count"] = "mean",
+    window: int = 0,
+    min_values: int = 1,
+    by: str = "",
+    order_by: str = "",
+) -> pl.LazyFrame:
+    """Cumulative or rolling statistic, e.g. a running total or a 5-trial moving average.
+
+    Parameters
+    ----------
+    column
+        A numeric column.
+    function
+        Statistic of the values in the window.
+    window
+        Number of rows, ending at the current one. 0 = everything from the start (cumulative).
+    min_values
+        Leave the result missing until the window holds this many values.
+    by
+        Restart within each of these groups (comma-separated).
+    order_by
+        Column giving the order, e.g. trial or date. Blank = the order of the rows.
+    """
+    what = "Running / rolling"
+    (col,) = _names(frame, column, what)
+    groups = _names(frame, by, what, blank_ok=True)
+    order = _names(frame, order_by, what, blank_ok=True)
+    dtype = frame.collect_schema()[col]
+    if function != "count" and not (dtype.is_numeric() or dtype == pl.Boolean):
+        raise ValueError(f"{what}: column {col!r} is {dtype}, not numeric")
+    window, need = window or 0, min_values or 1
+    if window < 0 or need < 1 or (window and need > window):
+        raise ValueError(f"{what}: window must be 0 or more, min_values between 1 and the window")
+    size = window or _FROM_START
+    c = pl.col(col)
+    if function == "count":
+        e = c.is_not_null().cast(pl.Int64).rolling_sum(size, min_samples=need)
+    else:
+        c = c.cast(pl.Float64).fill_nan(None)
+        e = getattr(c, "rolling_" + {"sd": "std"}.get(function, function))(size, min_samples=need)
+    if groups and order:
+        e = e.over(groups, order_by=order)
+    elif groups or order:
+        e = e.over(groups) if groups else e.over(order_by=order)
+    name = f"{col}_rolling_{function}_{window}" if window else f"{col}_cumulative_{function}"
+    return frame.with_columns(e.alias(name))
+
+
+@node("simple.sample_rows", "Basics")
+def sample_rows(
+    frame: pl.LazyFrame, *, count: int = 10, fraction: float = 0.0, by: str = "", seed: int = 0
+) -> pl.LazyFrame:
+    """Pick rows at random. The same seed picks the same rows again; row order is kept.
+
+    Parameters
+    ----------
+    count
+        How many rows (per group). Ignored when fraction is set.
+    fraction
+        Share of rows instead, between 0 and 1 (per group).
+    by
+        Sample within each of these groups (comma-separated).
+    seed
+        Change it to draw a different sample.
+    """
+    groups = _names(frame, by, "Sample rows", blank_ok=True)
+    fraction, count = fraction or 0.0, count or 0
+    if not 0 <= fraction <= 1 or (not fraction and count < 1):
+        raise ValueError("Sample rows: give a count of 1 or more, or a fraction between 0 and 1")
+    key = "__sample_key"
+    place = pl.col(key).rank("ordinal")
+    wanted = (pl.len() * fraction).round() if fraction else pl.lit(count)
+    keep = place <= wanted
+    return (
+        frame.with_columns(pl.int_range(pl.len()).shuffle(seed=seed or 0).alias(key))  # one draw over the table
+        .filter(keep.over(groups) if groups else keep)
+        .drop(key)
+    )
+
+
+@node("simple.pivot_table", "Basics")
+def pivot_table(
+    frame: pl.LazyFrame,
+    *,
+    rows: str = "",
+    columns: str = "",
+    values: str = "",
+    aggregate: Literal["mean", "sum", "count", "median", "min", "max", "sd"] = "mean",
+    totals: bool = True,
+) -> pl.LazyFrame:
+    """Spreadsheet-style summary: one row per group, one column per category, optional totals.
+    A table for reading; run statistics on the data before it.
+
+    Parameters
+    ----------
+    rows
+        Column(s) that make the rows (comma-separated).
+    columns
+        Column whose values become the columns.
+    values
+        Column to summarize.
+    aggregate
+        Statistic in each cell.
+    totals
+        Add a Total row and column, computed from the underlying rows (not from the cells).
+    """
+    what = "Pivot table"
+    index = _names(frame, rows, what)
+    (on,) = _names(frame, columns, what)
+    (val,) = _names(frame, values, what)
+    if on in index:
+        raise ValueError(f"{what}: {on!r} cannot be both rows and columns")
+    df = frame.collect().sort([*index, on], nulls_last=True)
+    order = df[on].unique(maintain_order=True).sort(nulls_last=True).cast(pl.String).fill_null("null").to_list()
+    df = df.with_columns(pl.col(on).cast(pl.String).fill_null("null"))
+    cell, stat = "__cell", _AGG[aggregate](pl.col(val))
+
+    def summary(keys: list[str]) -> pl.DataFrame:
+        if not keys:
+            return df.select(stat.alias(cell))
+        return df.group_by(keys, maintain_order=True).agg(stat.alias(cell))
+
+    parts = [summary([*index, on])]
+    if totals:
+        if "Total" in order or "Total" in index:
+            raise ValueError(f"{what}: the data already uses the name 'Total'; rename it or untick totals")
+        label = [pl.lit("Total" if i == 0 else "").alias(c) for i, c in enumerate(index)]
+        text = [pl.col(c).cast(pl.String) for c in index]
+        parts = [
+            parts[0].with_columns(text),
+            summary(index).with_columns(*text, pl.lit("Total").alias(on)),
+            summary([on]).with_columns(label),
+            summary([]).with_columns(*label, pl.lit("Total").alias(on)),
+        ]
+        order = [*order, "Total"]
+    long = pl.concat(parts, how="diagonal_relaxed")
+    wide = long.pivot(on=on, index=index, values=cell, aggregate_function="first")
+    return wide.select(*index, *order).lazy()

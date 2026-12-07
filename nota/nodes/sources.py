@@ -4,6 +4,7 @@ of a confusing failure deep inside a later collect.
 """
 
 import json
+import re
 from pathlib import Path
 from typing import Literal
 
@@ -76,6 +77,7 @@ def read_csv(
         "decimal_comma": decimal_comma,
         "try_parse_dates": try_parse_dates,
         "infer_schema_length": type_rows or None,  # None = all rows (polars' own 0 = everything is text)
+        "glob": "*" in path,  # else a file named run[1].csv is taken for a pattern
     }
     if encoding.startswith("utf8"):
         return pl.scan_csv(_require(path), encoding=encoding, **kw)
@@ -158,6 +160,82 @@ def _drop_values(df: pl.DataFrame, values: list[str]) -> pl.DataFrame:
 def read_json(path: str) -> object:
     """Read a JSON file into a Python value (dict, list, etc.). Wire into any dict/kwargs port."""
     return json.loads(Path(_require(path)).read_text())
+
+
+def _natural(name: str) -> list:
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]  # run2 before run10
+
+
+@node("source.folder", "Source")
+def read_folder(
+    folder: str,
+    *,
+    pattern: str = "*.csv",
+    file_column: str = "file",
+    columns_differ: Literal["error", "fill with missing"] = "error",
+    separator: str = "",
+    skip_rows: int = 0,
+    null_values: str = "",
+    decimal_comma: bool = False,
+    encoding: Literal["utf8", "utf8-lossy", "cp1252", "latin-1", "utf-16"] = "utf8",
+) -> pl.LazyFrame:
+    """Stack every CSV / text file in a folder into one table (loaded into memory).
+
+    Parameters
+    ----------
+    folder
+        The folder holding the files.
+    pattern
+        Which files, e.g. *.csv, *.txt or run_*.csv. **/*.csv includes subfolders.
+    file_column
+        Name of an added column saying which file each row came from. Blank: no such column.
+    columns_differ
+        What to do when the files do not all have the same columns.
+    separator
+        Column separator. Blank: tab for .tsv files, comma otherwise.
+    skip_rows
+        Lines to ignore above the header, in every file.
+    null_values
+        Comma-separated values that mean "missing", e.g. NA, -, -999.
+    decimal_comma
+        Read 3,14 as a number. Such files usually need separator ";".
+    encoding
+        Change it if a file fails with "invalid utf-8".
+    """
+    root = Path(folder)
+    if not root.is_dir():
+        raise FileNotFoundError(f"no such folder: {folder}")
+    files = sorted(
+        (f for f in root.glob(pattern or "*.csv") if f.is_file() and not f.name.startswith(".")),
+        key=lambda f: _natural(f.relative_to(root).as_posix()),
+    )
+    if not files:
+        raise FileNotFoundError(f"Read folder: no files matching {pattern!r} in {folder}")
+    tables, first = [], None
+    for f in files:
+        name = f.relative_to(root).as_posix()
+        try:  # one file at a time, so an error can name the file
+            df = read_csv(
+                str(f), separator=separator, skip_rows=skip_rows, null_values=null_values,
+                decimal_comma=decimal_comma, encoding=encoding, type_rows=0,
+            ).collect()
+        except Exception as e:  # noqa: BLE001
+            raise ValueError(f"Read folder: {name}: {str(e).splitlines()[0]}") from None
+        columns = set(df.columns)
+        first = first or (name, columns)
+        if columns != first[1] and columns_differ == "error":
+            raise ValueError(
+                f"Read folder: {name} has different columns than {first[0]} (extra: {sorted(columns - first[1])}, "
+                f"missing: {sorted(first[1] - columns)}). Set columns_differ to 'fill with missing' to stack anyway."
+            )
+        # a column that is empty in this file must not turn the other files' numbers into text
+        df = df.with_columns(pl.col(c).cast(pl.Null) for c in df.columns if df[c].null_count() == df.height)
+        if file_column:
+            if file_column in columns:
+                raise ValueError(f"Read folder: {name} already has a column {file_column!r}; choose another file_column")
+            df = df.select(pl.lit(name).alias(file_column), pl.all())
+        tables.append(df)
+    return pl.concat(tables, how="diagonal_relaxed").lazy()
 
 
 _BY_EXT = {

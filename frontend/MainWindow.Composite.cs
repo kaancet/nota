@@ -190,7 +190,7 @@ public partial class MainWindow : Window
     {
         "" => null,
         var s when type == "int" && long.TryParse(s, out long l) => l,
-        var s when type == "float" && double.TryParse(s, out double d) => d,
+        var s when type == "float" && TryNumber(s, out double d) => d,
         var s when type == "bool" && bool.TryParse(s, out bool b) => b,
         var s => s,
     };

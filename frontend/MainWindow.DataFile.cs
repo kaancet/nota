@@ -95,7 +95,8 @@ public partial class MainWindow : Window
         NodeType? prof = _allTypes.FirstOrDefault(t => t.Kind == "stats.profile");
         if (prof is null) { SetStatus("backend lacks stats.profile", StatusKind.Error); return; }
 
-        var ok = list.Where(p => DataExts.Contains(System.IO.Path.GetExtension(p).ToLowerInvariant())).ToList();
+        var ok = list.Where(p => System.IO.Directory.Exists(p)
+                                 || DataExts.Contains(System.IO.Path.GetExtension(p).ToLowerInvariant())).ToList();
         foreach (string bad in list.Except(ok))
             SetStatus($"unsupported file type: {System.IO.Path.GetExtension(bad)}", StatusKind.Warning);
         if (ok.Count == 0) return;
@@ -107,10 +108,11 @@ public partial class MainWindow : Window
         for (int i = 0; i < ok.Count; i++)
         {
             // the node for this format, so its own options (separator, sheet, ...) are right there
+            bool folder = System.IO.Directory.Exists(ok[i]);   // -> Read folder
             string ext = System.IO.Path.GetExtension(ok[i]).ToLowerInvariant();
-            string kind = SourceExts.First(kv => kv.Key != "source.auto" && kv.Value.Contains(ext)).Key;
+            string kind = folder ? "source.folder" : SourceExts.First(kv => kv.Key != "source.auto" && kv.Value.Contains(ext)).Key;
             NodeType src = _allTypes.First(t => t.Kind == kind);
-            NodeInstance s = AddNode(src, x, yy, $"n{_nextId++}•", new() { ["path"] = ok[i] });
+            NodeInstance s = AddNode(src, x, yy, $"n{_nextId++}•", new() { [folder ? "folder" : "path"] = ok[i] });
             NodeInstance p = AddNode(prof, x + 320, yy, $"n{_nextId++}•");
             pairs.Add((s, p));
             lastProfile = p;

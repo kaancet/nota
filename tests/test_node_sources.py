@@ -142,3 +142,47 @@ def test_excel_messy(tmp_path):
     path = _xlsx(tmp_path, [["Lab export"], [], ["g", "v", "w"], ["a", 1, 5], ["b", "-", -999], ["c", None, None]])
     got = _scan("source.excel", path, skip_rows=2, null_values="-, -999")  # empty cells stay empty
     assert got == [["a", 1, 5], ["b", None, None], ["c", None, None]]
+
+
+def _folder(tmp_path, **files) -> str:
+    for name, text in files.items():
+        (tmp_path / f"{name}.csv").write_text(text)
+    return str(tmp_path)
+
+
+def _read_folder(folder: str, **params) -> dict:
+    g = Graph().add("src", "source.folder", {"folder": folder, **params}).add("pv", "sink.preview")
+    g.connect("src", "pv", "frame")
+    return preview_of(g)
+
+
+@covers("source.folder")
+def test_folder_stacks_files_in_natural_order(tmp_path):
+    out = _read_folder(_folder(tmp_path, run10="v\n3\n", run2="v\n1.5\n", run1="v\n1\n"))
+    assert out["columns"] == ["file", "v"]
+    assert out["rows"] == [["run1.csv", 1.0], ["run2.csv", 1.5], ["run10.csv", 3.0]]
+
+
+def test_folder_differing_columns(tmp_path):
+    folder = _folder(tmp_path, a="x,y\n1,2\n", b="x,z\n3,4\n")
+    with pytest.raises(ValueError, match="b.csv has different columns"):
+        _read_folder(folder)
+    out = _read_folder(folder, columns_differ="fill with missing", file_column="")
+    assert out["columns"] == ["x", "y", "z"] and out["rows"] == [[1, 2, None], [3, None, 4]]
+
+
+def test_folder_column_empty_in_one_file_stays_numeric(tmp_path):
+    out = _read_folder(_folder(tmp_path, a="x,y\n1,\n", b="x,y\n2,5\n"), file_column="")
+    assert out["rows"] == [[1, None], [2, 5]]
+
+
+def test_folder_options_pattern_and_errors(tmp_path):
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "run[1].txt").write_text("junk\nv;w\n1,5;NA\n")  # brackets are not a pattern
+    params = {"pattern": "**/*.txt", "separator": ";", "skip_rows": 1, "decimal_comma": True, "null_values": "NA"}
+    assert _read_folder(str(tmp_path), **params)["rows"] == [["sub/run[1].txt", 1.5, None]]
+    with pytest.raises(FileNotFoundError, match="no files matching"):
+        _read_folder(str(tmp_path))
+    (tmp_path / "bad.csv").write_text("")
+    with pytest.raises(ValueError, match="bad.csv"):
+        _read_folder(str(tmp_path))

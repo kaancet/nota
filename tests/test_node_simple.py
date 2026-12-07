@@ -294,3 +294,90 @@ def test_simple_nodes_are_common_and_replace_the_wiring_ones():
     assert params["value"]["widget"] == "text"                                    # no column autocomplete
     op = params["operator"]
     assert "contains" in op["choices"]                                            # Literal -> dropdown
+
+
+# ---- dates, derived columns, sampling, pivot table ---------------------------
+
+
+def _values(kind, params, column):
+    out = _run(kind, params)
+    return [row[out["columns"].index(column)] for row in out["rows"]]
+
+
+def _error(kind, params) -> str:
+    with pytest.raises(ValueError) as e:
+        _run(kind, params)
+    return str(e.value)
+
+
+@covers("simple.date_part")
+def test_date_part():
+    assert _values("simple.date_part", {"column": "d", "part": "month"}, "d_month") == [1, 3, 6, 9, None]
+    assert _values("simple.date_part", {"column": "d", "part": "weekday name"}, "d_weekday_name")[0] == "Monday"
+    assert "Change type" in _error("simple.date_part", {"column": "g"})
+    assert "needs a datetime" in _error("simple.date_part", {"column": "d", "part": "hour"})
+
+
+@covers("simple.time_since")
+def test_time_since():
+    p = {"column": "d"}
+    assert _values("simple.time_since", p, "d_days_since") == [0, 60, 152, 244, None]
+    per_group = _values("simple.time_since", {**p, "by": "g"}, "d_days_since")
+    assert per_group == [0, 0, 152, 0, None]
+    assert _values("simple.time_since", {**p, "since": "2024-01-08", "unit": "weeks"}, "d_weeks_since")[0] == -1
+    assert "neither a column nor a date" in _error("simple.time_since", {**p, "since": "yesterday"})
+
+
+@covers("simple.bin")
+def test_bin():
+    p = {"column": "n", "edges": "2, 4", "labels": "low, mid, high"}
+    assert _values("simple.bin", p, "n_range") == ["low", "mid", "mid", "high", "high"]  # on an edge -> upper
+    assert _values("simple.bin", {"column": "n", "edges": "3"}, "n_range")[:3] == ["[-inf, 3)"] * 2 + ["[3, inf)"]
+    for method in ("equal width", "equal count"):
+        got = _values("simple.bin", {"column": "s", "method": method, "bins": 2, "labels": "a, b"}, "s_range")
+        assert got == ["a", "b", "b", "b", None] or got == ["a", "a", "b", "b", None]
+    assert "3 different labels" in _error("simple.bin", {**p, "labels": "x"})
+    assert "rising" in _error("simple.bin", {"column": "n", "edges": "4, 2"})
+
+
+@covers("simple.rank")
+def test_rank():
+    assert _values("simple.rank", {"column": "s"}, "s_rank") == [1, 2, 4, 3, None]
+    assert _values("simple.rank", {"column": "n", "by": "g", "descending": True}, "n_rank") == [2, 2, 1, 1, 1]
+
+
+@covers("simple.running")
+def test_running():
+    assert _values("simple.running", {"column": "n", "function": "sum"}, "n_cumulative_sum") == [1, 3, 6, 10, 15]
+    rolling = {"column": "n", "window": 2, "min_values": 2}
+    assert _values("simple.running", rolling, "n_rolling_mean_2") == [None, 1.5, 2.5, 3.5, 4.5]
+    grouped = {"column": "n", "function": "sum", "by": "g", "order_by": "s"}
+    assert _values("simple.running", grouped, "n_cumulative_sum") == [1, 7, 4, 4, 5]  # a missing order value goes first
+    assert _values("simple.running", {"column": "s", "function": "count"}, "s_cumulative_count") == [1, 2, 3, 4, 4]
+    assert "min_values" in _error("simple.running", {"column": "n", "window": 2, "min_values": 3})
+
+
+@covers("simple.sample_rows")
+def test_sample_rows():
+    a = _rows(_run("simple.sample_rows", {"count": 3, "seed": 7}))
+    assert len(a) == 3 and a == _rows(_run("simple.sample_rows", {"count": 3, "seed": 7}))
+    assert [r[2] for r in a] == sorted(r[2] for r in a)  # row order kept
+    per_group = _rows(_run("simple.sample_rows", {"count": 1, "by": "g"}))
+    assert sorted(str(r[0]) for r in per_group) == ["None", "a", "b"]
+    assert len(_rows(_run("simple.sample_rows", {"fraction": 0.4}))) == 2
+
+
+@node("test.pivot_src", "Test")
+def _pivot_src() -> pl.LazyFrame:
+    return pl.LazyFrame({"site": [2, 10, 2, 2], "arm": ["b", "a", "a", "a"], "y": [8.0, 4.0, 1.0, 3.0]})
+
+
+@covers("simple.pivot_table")
+def test_pivot_table():
+    p = {"rows": "site", "columns": "arm", "values": "y"}
+    out = _run("simple.pivot_table", p, src="test.pivot_src")
+    assert out["columns"] == ["site", "a", "b", "Total"]
+    # totals come from the rows: site 2 = mean(8, 1, 3) = 4, not the mean of its two cells (5)
+    assert out["rows"] == [["2", 2.0, 8.0, 4.0], ["10", 4.0, None, 4.0], ["Total", pytest.approx(8 / 3), 8.0, 4.0]]
+    plain = _run("simple.pivot_table", {**p, "totals": False, "aggregate": "count"}, src="test.pivot_src")
+    assert plain["rows"] == [[2, 2, 1], [10, 1, None]]  # numbers stay numbers, sorted as numbers

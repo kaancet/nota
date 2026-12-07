@@ -85,8 +85,8 @@ nota run analysis.nota --json        # full results as JSON
 
 | Family | What it is for |
 |---|---|
-| **Basics** | Filter, sort, drop/fill missing, remove duplicates, add / keep / remove / rename columns, change type, summarize (with conditions and percentiles), wide↔long, join, stack. Start here. |
-| **Source / Sink** | Read files; preview a table; plots (line, scatter, bar, histogram, …); write files. |
+| **Basics** | Filter, sort, drop/fill missing, remove duplicates, add / keep / remove / rename columns, change type, summarize (with conditions and percentiles), wide↔long, join, stack, date parts and time since, cut into ranges, rank, running / rolling statistics, random sample, pivot table with totals. Start here. |
+| **Source / Sink** | Read files, or a whole folder of CSVs at once (drop the folder on the canvas); preview a table; plots (line, scatter, bar, histogram, …); write files. |
 | **Stats** | ~35 pingouin tests: t-test, ANOVA, correlations, regression, normality, effect sizes, … Each outputs a table. |
 | **Transform** | SQL query and Python nodes: the escape hatch. |
 | **Expression, Logic, String, Date, …** | The advanced tier: polars expressions as wires. *Edit ▸ Nodes ▸ Show All Nodes* reveals all ~680 operations. |
