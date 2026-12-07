@@ -157,6 +157,11 @@ COMMON: dict[str, tuple[str, str]] = {
     "sink.plot.hbar": ("Plot", "Horizontal bar"),
     "sink.plot.box": ("Plot", "Box plot"),
     "sink.plot.errorbar": ("Plot", "Error bar"),
+    "sink.plot.regression": ("Plot", "Regression plot"),
+    "sink.plot.qq": ("Plot", "Q-Q plot"),
+    "sink.plot.contour": ("Plot", "Contour plot"),
+    "sink.plot.hist2D": ("Plot", "2-D histogram"),
+    "sink.plot.joint": ("Plot", "Joint plot"),
     # Code (write the expression instead of wiring it)
     "expr.sql": ("Expression", "SQL expression"),
     "transform.sql": ("Transform", "SQL query"),
@@ -289,6 +294,11 @@ ALIASES: dict[str, list[str]] = {
     "simple.running": ["rolling mean", "moving average", "cumulative sum", "running total", "smooth"],
     "simple.sample_rows": ["random", "subsample", "shuffle", "draw"],
     "simple.pivot_table": ["cross tab", "crosstab", "totals", "contingency", "excel pivot"],
+    "sink.plot.regression": ["regplot", "lmplot", "fit line", "trend line", "linear fit"],
+    "sink.plot.qq": ["qqplot", "quantile", "normality", "probability plot"],
+    "sink.plot.contour": ["isoline", "level lines", "topographic", "grid"],
+    "sink.plot.hist2D": ["heatmap", "density", "hexbin", "kde", "2d histogram"],
+    "sink.plot.joint": ["jointplot", "marginal", "scatter with histograms", "kde"],
     "simple.append_rows": ["concat", "union", "append", "bind rows", "combine files", "merge files"],
 }
 

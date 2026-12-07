@@ -91,6 +91,7 @@ public partial class MainWindow : Window
               // centre the figure; the page behind it is white like the figure, not the window's black
               document.documentElement.style.background = "#fff";
               Object.assign(document.body.style, {margin: "0", minHeight: "100vh", display: "flex", justifyContent: "center", alignItems: "center"});
+              if (!W || !H) return;   // ponytail: a grid (joint plot) has no size of its own -> shown at preset size, not fitted
               window.__nota = {v, m, W, H, fit, sleep};
               window.addEventListener("resize", fit);
               fit();

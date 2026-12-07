@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 200,
+      "params": {
+        "path": "examples/data/accuracy_grid.csv"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "sink.plot.contour",
+      "x": 420,
+      "y": 0,
+      "params": {
+        "x": "contrast",
+        "y": "delay_s",
+        "z": "accuracy",
+        "levels": 10,
+        "filled": true,
+        "colorbar": true
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    }
+  ],
+  "boxes": [
+    {
+      "x": 40,
+      "y": -150,
+      "w": 620,
+      "h": 100,
+      "name": "How does a value change over two settings?\nShare of correct trials for every contrast x delay pair: one row per pair, 100 rows in all.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 800,
+      "y": 0,
+      "w": 360,
+      "h": 130,
+      "name": "Contour plot: like height lines on a map, each band is a range of accuracy. Bright stimuli after a short delay are best; the longer the delay, the closer to chance (0.5). Untick filled for lines only.",
+      "colorIdx": 0,
+      "type": "text"
+    }
+  ]
+}

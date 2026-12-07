@@ -14,7 +14,7 @@ import json
 import os
 import threading
 from pathlib import Path
-from typing import NewType
+from typing import Literal, NewType
 
 import polars as pl
 
@@ -76,6 +76,11 @@ _PRESET_FILES = {
     "plot_errorbar": ("errorbar", _CORE, "DEFAULT_SPEC"),
     "plot_hist1d": ("hist1D", "behaviz.composite_plots.hist1dplot", "HIST1D_SPEC"),
     "plot_boxplot": ("box", "behaviz.composite_plots.boxplot", "BOXPLOT_SPEC"),
+    "plot_regression": ("regression", "behaviz.composite_plots.regressionplot", "REGRESSION_SPEC"),
+    "plot_qq": ("qq", "behaviz.composite_plots.qqplot", "QQ_SPEC"),
+    "plot_contour": ("contour", _CORE, "DEFAULT_SPEC"),
+    "plot_hist2d": ("hist2D", "behaviz.composite_plots.hist2dplot", "HIST2D_SPEC"),
+    "plot_joint": ("joint", "behaviz.composite_plots.jointplot", "JOINT_SPEC"),
 }
 _FIG_INCHES = 500 / 96  # bokeh draws 96 px per inch -> a 500 x 500 px figure
 _seed_lock = threading.Lock()
@@ -132,7 +137,9 @@ def _render(
     ax = figure[1] if isinstance(figure, tuple) and len(figure) == 2 else None
     kwargs = {k: v for k, v in channels.items() if v is not None}
     kwargs.update(overrides or {})  # overrides win over the node's own settings
-    return fn(data=_collect(frame), ax=ax, spec=spec, **kwargs)
+    out = fn(data=_collect(frame), ax=ax, spec=spec, **kwargs)
+    # drawn on top of another plot: keep that plot's figure (a joint plot's figure is its whole grid)
+    return (figure[0], out[1]) if ax is not None else out[:2]
 
 
 @node("sink.plot.line", "Plot")
@@ -456,3 +463,244 @@ def plot_errorbar(
     return _render(
         "plot_errorbar", frame, overrides, figure, x=x, y=y, yerr=yerr or None, xerr=xerr or None, preset=preset
     )
+
+
+@node("sink.plot.regression", "Plot")
+def plot_regression(
+    frame: pl.LazyFrame,
+    overrides: object = None,
+    figure: Figure = None,
+    *,
+    x: str,
+    y: str,
+    order: int = 1,
+    ci: float = 95,
+    preset: str = "",
+) -> Figure:
+    """Draw the data points with a fitted line and its confidence band.
+
+    Parameters
+    ----------
+    frame : table
+        The data to plot. Only the first 10,000 rows are used.
+    overrides : dict, optional
+        Extra styling. Start a name with scatter_, line_ or band_ to style only that part,
+        for example line_color. Build it with a Dict node.
+    figure : figure, optional
+        Connect another plot here to draw on top of it.
+    x : str
+        Numeric column for the horizontal axis. It must not have missing values.
+    y : str
+        Numeric column for the vertical axis. It must not have missing values.
+    order : int, optional
+        1 fits a straight line, 2 a parabola, and so on.
+    ci : float, optional
+        Confidence level of the band around the line, in percent. 0 draws no band.
+    preset : str, optional
+        Overall style, including figure size. Empty uses ~/.nota/figure_presets/regression.json, which you can edit.
+        Or give a file name from that folder (without .json), the path to a preset .json file,
+        or a built-in preset (default, dark, paper, poster, presentation, print).
+    """
+    if not ci:  # None means no band; _render drops None settings, so send it as an override
+        overrides = {"ci": None, **(overrides or {})}
+    return _render("plot_regression", frame, overrides, figure, x=x, y=y, order=order, ci=ci or None, preset=preset)
+
+
+@node("sink.plot.qq", "Plot")
+def plot_qq(
+    frame: pl.LazyFrame,
+    overrides: object = None,
+    figure: Figure = None,
+    *,
+    values: str,
+    dist: Literal["norm", "expon", "uniform", "logistic", "laplace"] = "norm",
+    line: Literal["fit", "identity", "none"] = "fit",
+    preset: str = "",
+) -> Figure:
+    """Check whether one numeric column follows a distribution: the points lie on a line if it does.
+
+    Parameters
+    ----------
+    frame : table
+        The data to plot. Only the first 10,000 rows are used.
+    overrides : dict, optional
+        Extra styling. Start a name with scatter_ or line_ to style only that part,
+        for example line_color. Build it with a Dict node.
+    figure : figure, optional
+        Connect another plot here to draw on top of it.
+    values : str
+        Numeric column to check. It must not have missing values.
+    dist : str, optional
+        The distribution to compare with: norm (normal), expon (exponential), uniform, logistic or laplace.
+    line : str, optional
+        Reference line: fit (straight line through the points), identity (y = x) or none.
+    preset : str, optional
+        Overall style, including figure size. Empty uses ~/.nota/figure_presets/qq.json, which you can edit.
+        Or give a file name from that folder (without .json), the path to a preset .json file,
+        or a built-in preset (default, dark, paper, poster, presentation, print).
+    """
+    if line == "none":  # None means no line; _render drops None settings, so send it as an override
+        overrides = {"line": None, **(overrides or {})}
+    return _render(
+        "plot_qq", frame, overrides, figure, values=values, dist=dist, line=None if line == "none" else line,
+        preset=preset,
+    )
+
+
+def _grid(frame: pl.LazyFrame, x: str, y: str, z: str) -> tuple:
+    """Long table (one row per grid point) -> (z grid with rows along y, sorted x values, sorted y values)."""
+    import numpy as np
+
+    df = (frame.collect() if isinstance(frame, pl.LazyFrame) else frame).select(x, y, z).drop_nulls([x, y])
+    if df.select(x, y).is_duplicated().any():
+        raise ValueError(f"each {x}, {y} pair must appear once: summarize the table first")
+    xs, xi = np.unique(df[x].to_numpy(), return_inverse=True)
+    ys, yi = np.unique(df[y].to_numpy(), return_inverse=True)
+    grid = np.full((len(ys), len(xs)), np.nan)  # missing grid points stay empty
+    grid[yi, xi] = df[z].cast(pl.Float64).to_numpy()
+    return grid, xs, ys
+
+
+@node("sink.plot.contour", "Plot")
+def plot_contour(
+    frame: pl.LazyFrame,
+    overrides: object = None,
+    figure: Figure = None,
+    *,
+    x: str,
+    y: str,
+    z: str,
+    levels: int = 10,
+    filled: bool = True,
+    colorbar: bool = False,
+    preset: str = "",
+) -> Figure:
+    """Draw contour lines of a value measured on a grid, like height lines on a map.
+
+    Parameters
+    ----------
+    frame : table
+        One row per grid point: its x, its y and the value there. Every row is used.
+    overrides : dict, optional
+        Extra styling, for example cmap (a colormap name) or color (one color for every line).
+        Build it with a Dict node.
+    figure : figure, optional
+        Connect another plot here to draw on top of it.
+    x : str
+        Numeric column with the horizontal position of each grid point.
+    y : str
+        Numeric column with the vertical position of each grid point.
+    z : str
+        Numeric column with the value at each grid point. Missing points leave a gap.
+    levels : int, optional
+        How many contour levels to draw.
+    filled : bool, optional
+        Fill the bands between levels with color instead of drawing lines.
+    colorbar : bool, optional
+        Add a color scale next to the plot.
+    preset : str, optional
+        Overall style, including figure size. Empty uses ~/.nota/figure_presets/contour.json, which you can edit.
+        Or give a file name from that folder (without .json), the path to a preset .json file,
+        or a built-in preset (default, dark, paper, poster, presentation, print).
+    """
+    grid, xs, ys = _grid(frame, x, y, z)
+    return _render(
+        "plot_contour", None, overrides, figure, z=grid, x=xs, y=ys, levels=levels, filled=filled,
+        colorbar=colorbar, preset=preset,
+    )
+
+
+@node("sink.plot.hist2D", "Plot")
+def plot_hist2D(
+    frame: pl.LazyFrame,
+    overrides: object = None,
+    figure: Figure = None,
+    *,
+    x: str,
+    y: str,
+    kind: Literal["hist", "hex", "kde"] = "hist",
+    bins: int = 20,
+    colorbar: bool = False,
+    preset: str = "",
+) -> Figure:
+    """Show where two numeric columns are dense together, as a 2-D histogram or density.
+
+    Parameters
+    ----------
+    frame : table
+        The data to plot. Only the first 10,000 rows are used.
+    overrides : dict, optional
+        Extra styling, for example cmap (a colormap name) or, for kde, levels. Build it with a Dict node.
+    figure : figure, optional
+        Connect another plot here to draw on top of it.
+    x : str
+        Numeric column for the horizontal axis. It must not have missing values.
+    y : str
+        Numeric column for the vertical axis. It must not have missing values.
+    kind : str, optional
+        hist counts points in rectangles, hex counts them in hexagons, kde draws a smooth density.
+    bins : int, optional
+        hist: rectangles along each axis. hex: hexagons across. Not used by kde.
+    colorbar : bool, optional
+        Add a color scale next to the plot.
+    preset : str, optional
+        Overall style, including figure size. Empty uses ~/.nota/figure_presets/hist2D.json, which you can edit.
+        Or give a file name from that folder (without .json), the path to a preset .json file,
+        or a built-in preset (default, dark, paper, poster, presentation, print).
+    """
+    return _render(
+        "plot_hist2d", frame, overrides, figure, x=x, y=y, kind=kind, bins=bins, colorbar=colorbar, preset=preset
+    )
+
+
+@node("sink.plot.joint", "Plot")
+def plot_joint(
+    frame: pl.LazyFrame,
+    overrides: object = None,
+    *,
+    x: str,
+    y: str,
+    kind: Literal["kde", "hist", "hex", "reg"] = "kde",
+    with_data: bool = False,
+    bins: int = 20,
+    hue: str = "",
+    preset: str = "",
+) -> Figure:
+    """Show two numeric columns together in the middle, and each one's spread along the edges.
+
+    Parameters
+    ----------
+    frame : table
+        The data to plot. Only the first 10,000 rows are used.
+    overrides : dict, optional
+        Extra styling. Start a name with joint_ (middle panel) or marginal_ (edge panels)
+        to style only that part, for example marginal_color. Build it with a Dict node.
+    x : str
+        Numeric column for the horizontal axis. It must not have missing values.
+    y : str
+        Numeric column for the vertical axis. It must not have missing values.
+    kind : str, optional
+        Middle panel: kde (smooth density), hist (counts in rectangles), hex (counts in hexagons)
+        or reg (fitted line with its confidence band).
+    with_data : bool, optional
+        Also draw every data point in the middle panel.
+    bins : int, optional
+        Bars of the edge histograms, and the rectangles or hexagons of hist and hex.
+    hue : str, optional
+        Column naming the group of each row (kde only). Each group gets its own color, contour lines
+        and edge curves. Each group's density is its own, so heights don't compare across groups.
+        Rows with a missing group form their own "None" group. Set hue_order or palette with overrides.
+    preset : str, optional
+        Overall style, including figure size. Empty uses ~/.nota/figure_presets/joint.json, which you can edit.
+        Or give a file name from that folder (without .json), the path to a preset .json file,
+        or a built-in preset (default, dark, paper, poster, presentation, print).
+    """
+    overrides = dict(overrides or {})
+    if kind == "reg" and not with_data:
+        overrides.setdefault("joint_scatter_alpha", 0)  # ponytail: reg always draws its points; hide them
+    fig, main = _render("plot_joint", frame, overrides, x=x, y=y, kind=kind, bins=bins, hue=hue or None, preset=preset)
+    if with_data and kind != "reg":
+        dots = {"hue": hue, "hue_order": overrides.get("hue_order"), "palette": overrides.get("palette")} if hue else {
+            "color": "#011630"}  # grouped dots take their group's color
+        _bv.plot_scatter(x, y, data=_collect(frame), ax=main, alpha=0.5, **{k: v for k, v in dots.items() if v is not None})
+    return fig, main

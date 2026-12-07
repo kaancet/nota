@@ -85,7 +85,11 @@ def frame_payload(head_df: pl.DataFrame, n: int, schema: dict, nrows: int | None
 
 
 def _is_bokeh_figure(obj: Any) -> bool:
-    return type(obj).__module__.startswith("bokeh") and "figure" in type(obj).__name__.lower()
+    if not type(obj).__module__.startswith("bokeh"):
+        return False
+    from bokeh.models import LayoutDOM
+
+    return isinstance(obj, LayoutDOM)  # a figure, or a joint plot's GridPlot (a Column when its preset has a title)
 
 
 def _figure_to_html(fig_ax: tuple) -> dict:

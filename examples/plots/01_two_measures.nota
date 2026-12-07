@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 400,
+      "params": {
+        "path": "examples/data/trials.csv"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "sink.plot.regression",
+      "x": 420,
+      "y": 0,
+      "params": {
+        "x": "contrast",
+        "y": "rt_ms",
+        "order": 1,
+        "ci": 95
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n3",
+      "kind": "sink.plot.joint",
+      "x": 420,
+      "y": 520,
+      "params": {
+        "x": "contrast",
+        "y": "rt_ms",
+        "kind": "kde",
+        "with_data": true,
+        "bins": 20
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n4",
+      "kind": "sink.plot.hist2D",
+      "x": 420,
+      "y": 1040,
+      "params": {
+        "x": "contrast",
+        "y": "rt_ms",
+        "kind": "hex",
+        "bins": 15,
+        "colorbar": true
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n5",
+      "kind": "sink.plot.joint",
+      "x": 420,
+      "y": 1560,
+      "params": {
+        "x": "contrast",
+        "y": "rt_ms",
+        "kind": "kde",
+        "with_data": false,
+        "bins": 20,
+        "hue": "condition"
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n3",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n4",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n5",
+      "targetIn": "frame"
+    }
+  ],
+  "boxes": [
+    {
+      "x": 40,
+      "y": -150,
+      "w": 620,
+      "h": 100,
+      "name": "How do two measures relate?\n300 made-up trials, half under a drug: brighter stimuli (contrast) give faster reactions (rt_ms). Press Run, then open each plot with Open plot ↗.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 800,
+      "y": 0,
+      "w": 360,
+      "h": 110,
+      "name": "Regression plot: every trial as a dot, the fitted straight line and its 95% confidence band. Set order to 2 for a curve, ci to 0 for no band.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 800,
+      "y": 520,
+      "w": 360,
+      "h": 130,
+      "name": "Joint plot: the density of both measures in the middle, and each one's own spread along the edges. kind switches the middle panel (kde, hist, hex, reg); with_data adds the dots.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 800,
+      "y": 1040,
+      "w": 360,
+      "h": 110,
+      "name": "2-D histogram: how many trials fall in each hexagon. Useful when there are too many dots to see. Try kind hist or kde.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 800,
+      "y": 1560,
+      "w": 360,
+      "h": 130,
+      "name": "Joint plot by group (hue: condition, kde only): one color per condition. Both get faster with contrast, but drug trials sit about 70 ms higher: the drug slows reactions.",
+      "colorIdx": 0,
+      "type": "text"
+    }
+  ]
+}

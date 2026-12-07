@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "kind": "source.auto",
+      "x": 40,
+      "y": 400,
+      "params": {
+        "path": "examples/data/trials.csv"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n2",
+      "kind": "sink.plot.qq",
+      "x": 420,
+      "y": 0,
+      "params": {
+        "values": "pupil_mm",
+        "dist": "norm",
+        "line": "fit"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n3",
+      "kind": "sink.plot.qq",
+      "x": 420,
+      "y": 460,
+      "params": {
+        "values": "lick_latency_ms",
+        "dist": "norm",
+        "line": "fit"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "n4",
+      "kind": "sink.plot.qq",
+      "x": 420,
+      "y": 920,
+      "params": {
+        "values": "lick_latency_ms",
+        "dist": "expon",
+        "line": "fit"
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n3",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "n1",
+      "sourceOut": "out",
+      "targetId": "n4",
+      "targetIn": "frame"
+    }
+  ],
+  "boxes": [
+    {
+      "x": 40,
+      "y": -150,
+      "w": 620,
+      "h": 100,
+      "name": "Does a measure follow a known distribution?\nA Q-Q plot puts the sorted values against where they would be if they did: dots on the line mean yes.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 800,
+      "y": 0,
+      "w": 360,
+      "h": 90,
+      "name": "Pupil size against a normal distribution: the dots follow the line, so it is normal.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 800,
+      "y": 460,
+      "w": 360,
+      "h": 110,
+      "name": "Lick latencies against a normal distribution: the dots bend away at both ends. Mostly short waits with a few long ones, not normal.",
+      "colorIdx": 0,
+      "type": "text"
+    },
+    {
+      "x": 800,
+      "y": 920,
+      "w": 360,
+      "h": 90,
+      "name": "The same latencies against an exponential distribution (dist: expon): now they follow the line.",
+      "colorIdx": 0,
+      "type": "text"
+    }
+  ]
+}

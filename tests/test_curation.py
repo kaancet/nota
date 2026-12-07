@@ -7,7 +7,7 @@ from nota.core import REGISTRY, catalog, manifest
 
 def test_common_is_small_and_labeled():
     common = manifest("common")
-    assert 30 < len(common) < 140
+    assert 30 < len(common) < 150
     for e in common:
         assert e["tier"] == "common" and e["label"] and e["category"]
     filt = next(e for e in common if e["kind"] == "simple.filter")

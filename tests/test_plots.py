@@ -60,6 +60,107 @@ def test_plot_errorbar():
     _assert_inline_html(_plot("sink.plot.errorbar", {"x": "v", "y": "v", "yerr": "v"}))
 
 
+def _plot_csv(tmp_path, kind: str, params: dict) -> dict:
+    """Like _plot, from 40 scattered points (x, y) on a 5 x 8 grid (gx, gy, z): enough spread for kde and fits."""
+    import math
+
+    import polars as pl
+
+    rows = [(i % 5, i // 5) for i in range(40)]
+    pl.DataFrame({
+        "x": [math.sin(i) * 3 + i / 10 for i in range(40)], "y": [math.cos(i * 1.7) + i / 20 for i in range(40)],
+        "gx": [a for a, _ in rows], "gy": [b for _, b in rows], "z": [a * a + b for a, b in rows],
+    }).write_csv(tmp_path / "d.csv")
+    g = Graph().add("src", "source.csv", {"path": str(tmp_path / "d.csv")}).add("pl", kind, params)
+    g.connect("src", "pl", "frame")
+    return preview(run(g)["pl"])
+
+
+@covers("sink.plot.regression")
+def test_plot_regression(tmp_path):
+    _assert_inline_html(_plot_csv(tmp_path, "sink.plot.regression", {"x": "x", "y": "y"}))
+    _assert_inline_html(_plot_csv(tmp_path, "sink.plot.regression", {"x": "x", "y": "y", "order": 2, "ci": 0}))
+
+
+@covers("sink.plot.qq")
+def test_plot_qq(tmp_path):
+    _assert_inline_html(_plot_csv(tmp_path, "sink.plot.qq", {"values": "x"}))
+    _assert_inline_html(_plot_csv(tmp_path, "sink.plot.qq", {"values": "x", "dist": "uniform", "line": "none"}))
+
+
+@covers("sink.plot.contour")
+def test_plot_contour(tmp_path):
+    _assert_inline_html(_plot_csv(tmp_path, "sink.plot.contour", {"x": "gx", "y": "gy", "z": "z", "colorbar": True}))
+    _assert_inline_html(_plot_csv(tmp_path, "sink.plot.contour", {"x": "gx", "y": "gy", "z": "z", "filled": False}))
+
+
+@covers("sink.plot.hist2D")
+def test_plot_hist2d(tmp_path):
+    for kind in ("hist", "hex", "kde"):
+        _assert_inline_html(_plot_csv(tmp_path, "sink.plot.hist2D", {"x": "x", "y": "y", "kind": kind}))
+
+
+@covers("sink.plot.joint")
+def test_plot_joint(tmp_path):
+    for kind in ("kde", "hist", "hex", "reg"):
+        for with_data in (False, True):
+            params = {"x": "x", "y": "y", "kind": kind, "with_data": with_data}
+            _assert_inline_html(_plot_csv(tmp_path, "sink.plot.joint", params))
+
+
+def test_off_settings_are_not_lost_to_defaults():
+    """ci=0 / line=none mean None, which _render would otherwise drop in favour of behaviz's default."""
+    import polars as pl
+
+    from nota.nodes.plots import plot_qq, plot_regression
+
+    df = pl.DataFrame({"a": [1.0, 2, 3, 4], "b": [2.0, 1, 4, 3]})
+    glyphs = lambda fig_ax: [type(r.glyph).__name__ for r in fig_ax[1].renderers]  # noqa: E731
+    assert "VArea" not in glyphs(plot_regression(df, x="a", y="b", ci=0))
+    assert glyphs(plot_qq(df, values="a", line="none")) == ["Scatter"]
+
+
+def test_contour_grid_and_repeated_points():
+    import polars as pl
+    import pytest
+
+    from nota.nodes.plots import _grid
+
+    grid, xs, ys = _grid(pl.LazyFrame({"x": [2, 1, 1], "y": [0, 0, 5], "z": [3.0, 1.0, 2.0]}), "x", "y", "z")
+    assert xs.tolist() == [1, 2] and ys.tolist() == [0, 5]
+    assert grid[0].tolist() == [1.0, 3.0] and grid[1][0] == 2.0 and grid[1][1] != grid[1][1]  # missing point -> NaN
+    with pytest.raises(ValueError, match="appear once"):
+        _grid(pl.LazyFrame({"x": [1, 1], "y": [0, 0], "z": [1, 2]}), "x", "y", "z")
+
+
+def test_joint_plot_by_group_and_with_a_titled_preset(tmp_path, monkeypatch):
+    import json
+
+    import polars as pl
+
+    from nota.core.preview import preview
+    from nota.nodes.plots import figure_presets_dir, plot_joint, seed_figure_presets
+
+    df = pl.DataFrame({"a": [1.0, 2, 3, 4, 2, 3, 4, 6], "b": [2.0, 1, 4, 3, 5, 3, 6, 4], "g": ["p"] * 4 + ["q"] * 4})
+    grouped = plot_joint(df, x="a", y="b", hue="g", with_data=True)
+    assert [i.label.value for i in grouped[1].legend[0].items] == ["p", "q"]  # dots reuse the groups' legend entries
+    monkeypatch.setenv("NOTA_FIGURE_PRESETS", str(tmp_path))
+    seed_figure_presets()
+    f = figure_presets_dir() / "joint.json"
+    f.write_text(json.dumps({**json.loads(f.read_text()), "title": "Mine"}))
+    assert preview(plot_joint(df, x="a", y="b"))["type"] == "html"  # a titled joint plot is a bokeh Column
+
+
+def test_drawing_on_a_joint_plot_keeps_its_edge_panels():
+    import polars as pl
+
+    from nota.nodes.plots import plot_joint, plot_scatter
+
+    df = pl.DataFrame({"a": [1.0, 2, 3, 4, 5], "b": [2.0, 1, 4, 3, 5]})
+    joint = plot_joint(df, x="a", y="b", kind="hist")
+    assert plot_scatter(df, x="a", y="b", figure=joint)[0] is joint[0]
+
+
 def test_bar_width_takes_number_or_column():
     _assert_inline_html(_plot("sink.plot.bar", {"x": "v", "y": "v", "width": "0.5", "bottom": "v"}))
 
@@ -83,7 +184,9 @@ def test_plot_nodes_are_common_and_shaped():
 
 # --- figure presets (~/.nota/figure_presets) ---
 
-PLOT_KINDS = ["line", "scatter", "step", "bar", "hbar", "hist1D", "box", "errorbar"]
+PLOT_KINDS = [
+    "line", "scatter", "step", "bar", "hbar", "hist1D", "box", "errorbar", "regression", "qq", "contour", "hist2D", "joint",
+]
 
 
 def _size(fig):
