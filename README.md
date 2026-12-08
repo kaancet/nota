@@ -1,3 +1,5 @@
+![nota-logo](/frontend/Assets/logo.ico)
+
 # nota
 
 **Node-based data analysis you can read, check and re-run.**
@@ -12,6 +14,8 @@ nota is built on [polars](https://pola.rs), so it handles files that Excel will 
 ---
 
 ## Why nota
+
+The name nota comes from the combination of *node* and *data*. **Nota** also means a musical note in Turkish, so you can think of it as composing data analysis pipelines.
 
 The idea behind nota is to have a visual tool to create data analysis pipelines that vare reproducible and easy to follow through.
 
