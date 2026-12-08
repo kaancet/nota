@@ -1,11 +1,11 @@
 [project]
 name = "nota"
-version = "0.3.0"
+version = "0.3.1"
 description = "Node-based data analysis backend on polars"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "behaviz>=0.7.0",
+    "behaviz>=0.7.1",
     "fastexcel>=0.21.0",
     "odfpy>=1.4.1",
     "pingouin>=0.6.1",

@@ -137,7 +137,7 @@ def _render(
     ax = figure[1] if isinstance(figure, tuple) and len(figure) == 2 else None
     kwargs = {k: v for k, v in channels.items() if v is not None}
     kwargs.update(overrides or {})  # overrides win over the node's own settings
-    out = fn(data=_collect(frame), ax=ax, spec=spec, **kwargs)
+    out = fn(data=_collect(frame), ax=ax, spec=spec, hover_annotate=True, **kwargs)
     # drawn on top of another plot: keep that plot's figure (a joint plot's figure is its whole grid)
     return (figure[0], out[1]) if ax is not None else out[:2]
 
@@ -542,7 +542,13 @@ def plot_qq(
     if line == "none":  # None means no line; _render drops None settings, so send it as an override
         overrides = {"line": None, **(overrides or {})}
     return _render(
-        "plot_qq", frame, overrides, figure, values=values, dist=dist, line=None if line == "none" else line,
+        "plot_qq",
+        frame,
+        overrides,
+        figure,
+        values=values,
+        dist=dist,
+        line=None if line == "none" else line,
         preset=preset,
     )
 
@@ -605,8 +611,17 @@ def plot_contour(
     """
     grid, xs, ys = _grid(frame, x, y, z)
     return _render(
-        "plot_contour", None, overrides, figure, z=grid, x=xs, y=ys, levels=levels, filled=filled,
-        colorbar=colorbar, preset=preset,
+        "plot_contour",
+        None,
+        overrides,
+        figure,
+        z=grid,
+        x=xs,
+        y=ys,
+        levels=levels,
+        filled=filled,
+        colorbar=colorbar,
+        preset=preset,
     )
 
 
@@ -700,7 +715,12 @@ def plot_joint(
         overrides.setdefault("joint_scatter_alpha", 0)  # ponytail: reg always draws its points; hide them
     fig, main = _render("plot_joint", frame, overrides, x=x, y=y, kind=kind, bins=bins, hue=hue or None, preset=preset)
     if with_data and kind != "reg":
-        dots = {"hue": hue, "hue_order": overrides.get("hue_order"), "palette": overrides.get("palette")} if hue else {
-            "color": "#011630"}  # grouped dots take their group's color
-        _bv.plot_scatter(x, y, data=_collect(frame), ax=main, alpha=0.5, **{k: v for k, v in dots.items() if v is not None})
+        dots = (
+            {"hue": hue, "hue_order": overrides.get("hue_order"), "palette": overrides.get("palette")}
+            if hue
+            else {"color": "#011630"}
+        )  # grouped dots take their group's color
+        _bv.plot_scatter(
+            x, y, data=_collect(frame), ax=main, alpha=0.5, **{k: v for k, v in dots.items() if v is not None}
+        )
     return fig, main

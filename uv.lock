@@ -19,7 +19,7 @@ resolution-markers = [
 
 [[package]]
 name = "behaviz"
-version = "0.7.0"
+version = "0.7.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "bokeh", version = "3.9.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -33,9 +33,9 @@ dependencies = [
     { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fe/f5/859a2e3141edd43660d4738cce701d93f80db16d83b64b59928aba48530f/behaviz-0.7.0.tar.gz", hash = "sha256:25f862464686c08c8cfd9da268a7bee8c95c24b6b4f58d54cf4f18785008be87", size = 189283, upload-time = "2026-12-07T22:26:15.181Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1b/3f/37c03308ab20e7d00a26b260a0bdfad3b506baa44f134e7986920c852ffb/behaviz-0.7.1.tar.gz", hash = "sha256:8acb78490fa7f5c0112456395d6b5b46c6ec7946cb59c764afd618314c8db2bd", size = 195485, upload-time = "2026-12-08T17:27:15.763Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a7/06/efc6493146c2e25afb471f994522d42fbeeb0e4caa5882e3aa7162841d29/behaviz-0.7.0-py3-none-any.whl", hash = "sha256:cd40c4c1d8f34f62aa82ffa3ed6194a0fb5f313024017103bf2077e3a21a4f34", size = 165728, upload-time = "2026-12-07T22:26:11.312Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/9b/1f4114121661fccbabee5b19e0381bec5f1807cb7ecc8d6ed17f67f6cc46/behaviz-0.7.1-py3-none-any.whl", hash = "sha256:d98bdeb3f8c517139996d2618638c59dd06a182d93d3775a8ebc98bd774e1eb5", size = 169560, upload-time = "2026-12-08T17:27:12.316Z" },
 ]
 
 [[package]]
@@ -866,7 +866,7 @@ wheels = [
 
 [[package]]
 name = "nota"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "." }
 dependencies = [
     { name = "behaviz" },
@@ -894,7 +894,7 @@ viz = [
 
 [package.metadata]
 requires-dist = [
-    { name = "behaviz", specifier = ">=0.7.0" },
+    { name = "behaviz", specifier = ">=0.7.1" },
     { name = "fastexcel", specifier = ">=0.21.0" },
     { name = "fastexcel", marker = "extra == 'io'", specifier = ">=0.10" },
     { name = "matplotlib", marker = "extra == 'viz'", specifier = ">=3.7" },
