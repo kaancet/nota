@@ -237,8 +237,8 @@ public partial class MainWindow : Window
         if (paramsPanel is not null) { content.Children.Add(paramsPanel); detail.Add(paramsPanel); }
         content.Children.Add(body);
 
-        // plot nodes carry an "Open plot ↗" button that pops the last run's figure into a browser
-        if (node.Type.Kind.StartsWith("sink.plot", StringComparison.Ordinal))
+        // plot nodes (any figure output, imported ones too) carry an "Open plot ↗" button that pops the last run's figure into a window
+        if (node.Type.Outputs.Any(o => o.Type == "figure"))
         {
             var plotBtn = new Button
             {
