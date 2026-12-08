@@ -1,6 +1,6 @@
 # Tutorial 4: Build your own blocks
 
-**Time:** 15 minutes. **You will:** use SQL and Python inside a graph, turn your cleaning steps into one reusable node, and import a Python function as a node.
+**Time:** 20 minutes. **You will:** use SQL and Python inside a graph, turn your cleaning steps into one reusable node, and import a Python function, and a plot, as a node.
 **Prerequisite:** [Tutorial 1](01-first-look.md). Start from that graph, or open `study_jan.csv` and build *Read CSV ▶ Remove duplicates ▶ Drop missing rows (score)*.
 
 The *Basics* nodes cover most of everyday work. When they do not, there are three escape hatches, from least to most code.
@@ -94,6 +94,76 @@ Rules: exactly one top-level function per file; annotate the arguments (`pl.Lazy
 
 More about the mechanism, and how built-in nodes are written the same way: [Adding nodes](../adding-nodes.md).
 
+## 5. Import a plot as a node
+
+A plot node is imported the same way. The only difference is what the function returns: a figure instead of a table. The file [`examples/tutorial/scatter_by_group.py`](../../examples/tutorial/scatter_by_group.py) draws a scatter plot with one color per group, using [behaviz](https://pypi.org/project/behaviz/), the plotting library behind nota's own *Plot* nodes.
+
+### Import it and draw
+
+1. **Edit ▸ Import Python Function as Node…** and pick `examples/tutorial/scatter_by_group.py`.
+2. A node **scatter by group** appears in the **Imported** category. It has three inputs:
+   - `frame`: the table to plot
+   - `overrides` (optional): extra styling (more on this below)
+   - `figure` (optional): another plot to draw on top of
+   It also has four boxes: `x`, `y`, `hue` and `preset` (pre-filled with `default`).
+3. Wire *Drop missing rows* into `frame`. Set `x` to `age`, `y` to `score`, `hue` to `group`.
+4. Run, then click the node. The plot window opens with one dot per participant: control in one color, treatment in another. **Save…** in that window exports PNG, SVG or PDF, as for the built-in plots.
+
+### Draw on top of another plot
+
+5. Add **Regression plot** (palette category *Plot*). Wire *Drop missing rows* into it and set `x` to `age`, `y` to `score`.
+6. Wire the output of *Regression plot* into the `figure` input of *scatter by group*.
+7. Run and click *scatter by group*. Its colored dots are now drawn over the regression line and its confidence band, in one figure.
+
+### Change the style
+
+- **`preset`** sets the overall look and the figure size. It can be a built-in name (`default`, `dark`, `paper`, `poster`, `presentation`, `print`) or the full path to a preset `.json` file, for example one from `~/.nota/figure_presets/` (the presets the built-in *Plot* nodes use).
+- **`overrides`** changes single settings. Add a **Dict builder** node, add the key `alpha` with the value `0.5`, and wire it into `overrides`. The dots become half transparent. Settings in `overrides` win over everything else.
+
+### Writing your own plot node
+
+Open the file next to this tutorial. The parts that matter:
+
+```python
+from typing import NewType
+
+import behaviz as bv
+import polars as pl
+
+Figure = NewType("Figure", object)  # the name "Figure" makes nota give the node a figure port
+
+
+def scatter_by_group(
+    frame: pl.LazyFrame,
+    overrides: object = None,
+    figure: Figure = None,
+    *,
+    x: str,
+    y: str,
+    hue: str = "",
+    preset: str = "default",
+) -> Figure:
+    bv.set_renderer("bokeh")  # nota shows and exports bokeh figures
+    ax = figure[1] if isinstance(figure, tuple) else None  # draw on the wired-in plot's axes
+    kw = {"hue": hue} if hue else {}
+    fig, ax2 = bv.plot_scatter(
+        x, y, data=frame.head(10_000).collect(), ax=ax, spec=bv.load_preset(preset), **kw, **(overrides or {})
+    )[:2]
+    return (figure[0], ax2) if ax is not None else (fig, ax2)
+```
+
+To make another plot, copy the file and change four things: the function name, the boxes after `*` (one per setting), the behaviz call (`bv.plot_line`, `bv.plot_bar`, `bv.plot_hist1d`, …), and the docstring. Keep the rest as it is:
+
+| part | why |
+|---|---|
+| `figure: Figure = None` | makes `figure` an input port. Without the `Figure` annotation it becomes a text box and nothing can be wired into it. |
+| `-> Figure` | marks the output as a figure (its port color and the Info panel say so). |
+| `bv.set_renderer("bokeh")` | the plot window shows bokeh figures; **Save…** relies on it for PNG/SVG/PDF. |
+| return `(figure, axes)` | nota recognizes a plot by this pair. When something was wired into `figure`, return *its* figure, so both plots end up in one picture. |
+| `.head(10_000).collect()` | behaviz needs real data, not a lazy table; the cap keeps big tables from freezing the plot. |
+
+The rules of section 4 still apply: one public function per file (name helpers with a leading `_`), keep the file where it is, and only import code you trust. The function can use any package installed in nota's Python environment; behaviz and polars always are.
+
 ## Which to use?
 
 | need | use |
@@ -103,6 +173,7 @@ More about the mechanism, and how built-in nodes are written the same way: [Addi
 | one-off calculation, you know Python / polars | **Python** |
 | the same steps again and again | **Group into Node** |
 | your own function, with its own boxes in the UI | **Import Python Function** |
+| a plot type the *Plot* category does not have | **Import Python Function**, returning a figure |
 
 ## Stuck?
 
@@ -112,3 +183,5 @@ More about the mechanism, and how built-in nodes are written the same way: [Addi
 | Python node: the result is unchanged | the code must leave the new table in `df` |
 | `group: more than one output leaves the selection` (status line) | select a chain that ends in a single result, or group in two steps |
 | import says `expected exactly one top-level function` | keep helper functions inside the function, or prefix them with `_` |
+| imported plot node: clicking it shows a value, not a plot | the function must return the `(figure, axes)` pair from behaviz, with `bv.set_renderer("bokeh")` called first |
+| imported plot node: `figure` is a text box, not an input | annotate the parameter: `figure: Figure = None` |

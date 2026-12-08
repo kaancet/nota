@@ -66,3 +66,25 @@ def test_import_rejects_not_exactly_one_function(tmp_path):
     missing = tmp_path / "nope.py"
     with pytest.raises(FileNotFoundError):
         import_function(str(missing))
+
+
+def test_tutorial_plot_example_imports_and_overlays():
+    """examples/tutorial/scatter_by_group.py (tutorial 4) -> figure node; draws alone and on top of a builtin plot."""
+    from pathlib import Path
+
+    from nota.core.preview import preview
+
+    root = Path(__file__).resolve().parents[1] / "examples" / "tutorial"
+    e = import_function(str(root / "scatter_by_group.py"))
+    assert e["outputs"][0]["type"] == "figure"
+    assert any(p["name"] == "figure" and p["type"] == "figure" for p in e["inputs"])
+
+    g = (Graph().add("src", "source.csv", {"path": str(root / "study_jan.csv")})
+         .add("ln", "sink.plot.line", {"x": "age", "y": "score"})
+         .add("sc", "imported.scatter_by_group", {"x": "age", "y": "score", "hue": "group"}))
+    g.connect("src", "ln", "frame")
+    g.connect("src", "sc", "frame")
+    g.connect("ln", "sc", "figure")
+    out = run(g)
+    assert out["sc"][0] is out["ln"][0]                       # drawn on the line plot's figure
+    assert preview(out["sc"])["type"] == "html"

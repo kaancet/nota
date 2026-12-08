@@ -64,7 +64,7 @@ New to it? Follow the tutorials; each takes 10–15 minutes and uses a small dat
 | [1. A first look at your data](docs/tutorials/01-first-look.md) | Open a file, profile it, clean it, summarize by group, plot | Open Data File, Profile, Remove duplicates, Drop missing, Summarize, Bar plot |
 | [2. Compare two groups](docs/tutorials/02-compare-groups.md) | Check assumptions and run a t-test | Normality, Homoscedasticity, Pairwise tests |
 | [3. Re-run on new data](docs/tutorials/03-rerun-on-new-data.md) | Save the analysis, swap the file, run it from the terminal | Save/Load, Summarize with conditions, `nota run` |
-| [4. Build your own blocks](docs/tutorials/04-your-own-blocks.md) | SQL and Python nodes, group nodes into a reusable one, import a function | SQL query, Python, Group into Node |
+| [4. Build your own blocks](docs/tutorials/04-your-own-blocks.md) | SQL and Python nodes, group nodes into a reusable one, import a function or a plot | SQL query, Python, Group into Node |
 | [5. An Excel workflow](docs/tutorials/05-excel-workflow.md) | Multi-sheet workbook → lookup → pivot table → back to Excel | Excel reading, Add column, Join tables, Long → wide |
 
 The finished graph of each tutorial is in [`examples/tutorial/`](examples/tutorial) (File ▸ Load Example…).
