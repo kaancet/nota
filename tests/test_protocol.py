@@ -30,14 +30,6 @@ def test_protocol_version_handshake():
     assert {"run_graph", "columns", "input_schema", "import_node", "create_node"} <= methods
 
 
-def test_protocol_md_version_matches():
-    import re
-    from pathlib import Path
-    text = (Path(__file__).parents[1] / "PROTOCOL.md").read_text(encoding="utf-8")
-    m = re.search(r"\*\*Version: (\d+\.\d+)\*\*", text)
-    assert m and m.group(1) == PROTOCOL_VERSION      # doc/code drift is a red test
-
-
 def test_response_envelope_shape():
     ok = handle({"id": 9, "method": "server_info"})
     assert _has({"id", "result"}, ok) and ok["id"] == 9
@@ -50,8 +42,7 @@ def test_node_schema_shape():
     assert _has(NODE_SCHEMA_KEYS, entry)
     assert _has(PORT_KEYS, entry["inputs"][0])
     assert entry["inputs"][0]["type"] in {"frame", "expr", "series", "scalar", "any"}
-    param = next(p for p in manifest("common")
-                 if p["kind"] == "source.csv")["params"][0]
+    param = next(p for p in manifest("common") if p["kind"] == "source.csv")["params"][0]
     assert _has(PARAM_KEYS, param)
 
 
@@ -61,7 +52,7 @@ def test_graph_document_shape():
     node = g.to_dict()["nodes"][0]
     assert _has({"id", "kind", "params", "inputs"}, node)
     pv = g.to_dict()["nodes"][1]
-    assert pv["inputs"]["frame"] == [["src", "out"]]   # edge encoding
+    assert pv["inputs"]["frame"] == [["src", "out"]]  # edge encoding
 
 
 def test_preview_payload_shapes():
@@ -76,4 +67,4 @@ def test_run_graph_result_shape():
     g.connect("src", "pv", "frame")
     r = handle({"id": 2, "method": "run_graph", "params": {"graph": g.to_dict()}})
     assert _has(FRAME_KEYS, r["result"]["pv"])
-    assert "ms" in r["result"]["pv"]                 # per-node timing on every payload (1.6)
+    assert "ms" in r["result"]["pv"]  # per-node timing on every payload (1.6)

@@ -17,3 +17,9 @@ wheels/
 graphify-out
 .DS_Store
 Nota.app
+
+# extras
+_misc/
+
+# claude
+.claude/
