@@ -4,6 +4,7 @@ import behaviz as bv
 import polars as pl
 
 Figure = NewType("Figure", object)  # the name "Figure" makes nota give the node a figure port
+Column = NewType("Column", object)  # the name "Column" makes nota show a column picker
 
 
 def scatter_by_group(
@@ -11,9 +12,9 @@ def scatter_by_group(
     overrides: object = None,
     figure: Figure = None,
     *,
-    x: str,
-    y: str,
-    hue: str = "",
+    x: Column,
+    y: Column,
+    hue: Column = "",
     preset: str = "default",
 ) -> Figure:
     """Draw one dot per row, colored by group.
@@ -26,11 +27,11 @@ def scatter_by_group(
         Extra styling, for example alpha. Build it with a Dict node.
     figure : figure, optional
         Connect another plot here to draw on top of it.
-    x : str
+    x : column
         Column for the horizontal axis.
-    y : str
+    y : column
         Column for the vertical axis.
-    hue : str, optional
+    hue : column, optional
         Column naming the group of each row; each group gets its own color. Empty draws one color.
     preset : str, optional
         Overall style: a built-in preset (default, dark, paper, poster, presentation, print)

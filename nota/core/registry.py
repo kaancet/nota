@@ -10,8 +10,10 @@ Avalonia consumes manifest() (pure JSON) and edits a graph.
 
 from __future__ import annotations
 
+import functools
 import inspect
 import logging
+import re
 from dataclasses import dataclass
 from typing import Any, Callable  # noqa: UP035
 
@@ -54,6 +56,7 @@ class ParamSpec:
     required: bool
     doc: str = ""  # per-param doc from the docstring's Parameters section
     choices: list | None = None  # enum values (from a Literal annotation) becomes a dropdown in the UI
+    widget: str | None = None  # special editor, e.g. "column"/"columns" chips for an imported fn's Column param
 
 
 @dataclass
@@ -116,8 +119,8 @@ class NodeSpec:
                 {
                     k: v
                     for k, v in {**vars(p), "default": _jsonable(p.default)}.items()
-                    if not (k == "choices" and v is None)
-                }  # omit choices unless present
+                    if not (k in ("choices", "widget") and v is None)
+                }  # omit choices/widget unless present
                 for p in self.params
             ],
             "outputs": [vars(p) for p in self.outputs],
@@ -143,7 +146,7 @@ def _classify(ann: Any) -> str:
         return "frame"
     if "Series" in a:
         return "series"
-    if "Figure" in a:
+    if re.search(r"\bFigure\b", a):  # whole word: a type named FigureSpec is not a figure
         return "figure"
     if a in ("<class 'object'>", "object"):
         return "any"  # an explicit `object` annotation -> a port that accepts anything
@@ -462,13 +465,40 @@ def import_function(path: str) -> dict:
 
     fn = fns[0]
     kind = f"imported.{fn.__name__}"
-    REGISTRY[kind] = build_spec(fn, kind, "Imported", is_method=False)  # raises on an unintrospectable signature
+    spec = build_spec(fn, kind, "Imported", is_method=False)  # raises on an unintrospectable signature
+    _column_pickers(spec, fn)
+    REGISTRY[kind] = spec
     entry = REGISTRY[kind].public()
     entry["category"] = "Imported"
     entry["label"] = fn.__name__.replace("_", " ")
     entry["tier"] = "common"
     _record_import(str(p.resolve()))  # persist -> re-import at startup, like composites
     return entry
+
+
+def _column_pickers(spec: NodeSpec, fn: Callable) -> None:
+    """Imported fn: a param annotated `Column` (any NewType named so) gets a one-column picker,
+    `list[Column]` a multi-column one. The picker sends "a, b", so list params are split before fn runs."""
+    sig = inspect.signature(fn)
+    multi = []
+    for p in spec.params:
+        a = str(sig.parameters[p.name].annotation)
+        if re.search(r"\bColumn\b", a):  # whole word: MyColumnThing / Columns don't count
+            p.widget = "columns" if re.match(r"(typing\.)?(list|List)\[", a) else "column"
+            if p.widget == "columns":
+                multi.append(p.name)
+    if not multi:
+        return
+
+    @functools.wraps(fn)
+    def call(*args, **kwargs):
+        b = sig.bind(*args, **kwargs)
+        for n in multi:
+            if isinstance(b.arguments.get(n), str):
+                b.arguments[n] = [c.strip() for c in b.arguments[n].split(",") if c.strip()]
+        return fn(*b.args, **b.kwargs)
+
+    spec.fn = call
 
 
 def _imports_file():

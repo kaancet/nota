@@ -90,7 +90,7 @@ def add_zscore(frame: pl.LazyFrame, *, column: str, name: str = "z") -> pl.LazyF
    - the docstring → the Info panel text
 3. Wire *Drop missing rows* into it, set `column` to `score`. Run. A new column `z` appears; the first participant (score 46.9) gets `-1.61`.
 
-Rules: exactly one top-level function per file; annotate the arguments (`pl.LazyFrame` for tables, `str`, `int`, `float`, `bool` for settings). The file is re-imported every time nota starts (the path is remembered in `~/.nota/nodes/imports.json`), so keep it where it is. Importing runs the file, so only import code you trust.
+Rules: exactly one top-level function per file; annotate the arguments (`pl.LazyFrame` for tables, `str`, `int`, `float`, `bool` for settings, `Literal["a", "b"]` for a dropdown). For a column name, define `Column = NewType("Column", object)` in the file and annotate `x: Column` (a one-column picker, filled from the wired table) or `by: list[Column]` (pick several; the function gets a list of names). The file is re-imported every time nota starts (the path is remembered in `~/.nota/nodes/imports.json`), so keep it where it is. Importing runs the file, so only import code you trust.
 
 More about the mechanism, and how built-in nodes are written the same way: [Adding nodes](../adding-nodes.md).
 
@@ -131,6 +131,7 @@ import behaviz as bv
 import polars as pl
 
 Figure = NewType("Figure", object)  # the name "Figure" makes nota give the node a figure port
+Column = NewType("Column", object)  # the name "Column" makes nota show a column picker
 
 
 def scatter_by_group(
@@ -138,9 +139,9 @@ def scatter_by_group(
     overrides: object = None,
     figure: Figure = None,
     *,
-    x: str,
-    y: str,
-    hue: str = "",
+    x: Column,
+    y: Column,
+    hue: Column = "",
     preset: str = "default",
 ) -> Figure:
     bv.set_renderer("bokeh")  # nota shows and exports bokeh figures
@@ -158,6 +159,7 @@ To make another plot, copy the file and change four things: the function name, t
 |---|---|
 | `figure: Figure = None` | makes `figure` an input port. Without the `Figure` annotation it becomes a text box and nothing can be wired into it. |
 | `-> Figure` | marks the output as a figure (its port color and the Info panel say so). |
+| `x: Column` | a column picker filled from the wired table, instead of a text box. Optional: `str` works too. |
 | `bv.set_renderer("bokeh")` | the plot window shows bokeh figures; **Save…** relies on it for PNG/SVG/PDF. |
 | return `(figure, axes)` | nota recognizes a plot by this pair. When something was wired into `figure`, return *its* figure, so both plots end up in one picture. |
 | `.head(10_000).collect()` | behaviz needs real data, not a lazy table; the cap keeps big tables from freezing the plot. |

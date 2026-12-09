@@ -88,3 +88,38 @@ def test_tutorial_plot_example_imports_and_overlays():
     out = run(g)
     assert out["sc"][0] is out["ln"][0]                       # drawn on the line plot's figure
     assert preview(out["sc"])["type"] == "html"
+
+
+_COLS = """from __future__ import annotations
+from typing import NewType
+import polars as pl
+
+Column = NewType("Column", object)
+MyColumnThing = NewType("MyColumnThing", object)
+
+
+def pick(frame: pl.LazyFrame, by: list[Column], x: Column = "a", hue: Column | None = None,
+         other: MyColumnThing = "", labels: list[str] = None) -> pl.LazyFrame:
+    return frame.select(*by)
+"""
+
+
+def test_import_column_params_get_pickers_and_lists(tmp_path):
+    """Column -> one-column picker, list[Column] -> chips whose "a, b" text reaches fn as a list; whole-word match only."""
+    f = tmp_path / "pick.py"
+    f.write_text(_COLS)
+    w = {p["name"]: p.get("widget") for p in import_function(str(f))["params"]}
+    assert w["by"] == "columns" and w["x"] == "column" and w["hue"] == "column"
+    assert w["other"] is None and w["labels"] is None
+
+    g = (Graph().add("src", "source.sample").add("pk", "imported.pick", {"by": "name, score"}).add("pv", "sink.preview"))
+    g.connect("src", "pk", "frame")
+    g.connect("pk", "pv", "frame")
+    assert run(g)["pv"]["columns"] == ["name", "score"]
+
+
+def test_figure_port_is_whole_word():
+    from nota.core.registry import _classify
+
+    assert _classify("Figure") == _classify("mod.Figure") == "figure"
+    assert _classify("FigureSpec") == "scalar"
