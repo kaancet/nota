@@ -358,6 +358,7 @@ public partial class MainWindow : Window
             browse.Click += (_, _) =>   // fire the async picker
             {
                 if (p.Name == "folder") BrowseForFolder(field);
+                else if (p.Name == "path" && WriteExtension(node.Type.Kind) is { } ext) BrowseForSavePath(field, ext);
                 else BrowseForPath(field, p.Name == "preset");
             };
             Grid.SetColumn(browse, 2);
