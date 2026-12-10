@@ -50,12 +50,11 @@ public partial class MainWindow : Window
     private bool _nodeMoved;     // did the current press actually drag, or was it a click?
 
     // node resizing state
-    private const double ResizeEdge = 8, ResizeMinW = 150, ResizeMinH = 44;
+    private const double ResizeEdge = 8, ResizeMinW = 150;
     private Border? _resizing;
-    private bool _resizeRight, _resizeBottom;
     private Point _resizeStartPos;
-    private double _resizeStartW, _resizeStartH;
-    private double _natW, _natH;   // node's natural content size -> the smallest it may shrink to
+    private double _resizeStartW;
+    private double _natW;   // node's natural content width -> the narrowest it may shrink to
 
     // current selection (sets -> marquee/shift can select many) -> Delete removes all
     private readonly HashSet<Border> _selNodes = new();

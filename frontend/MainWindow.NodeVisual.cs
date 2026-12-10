@@ -37,22 +37,16 @@ public partial class MainWindow : Window
         if (!e.GetCurrentPoint(box).Properties.IsLeftButtonPressed) return;   // right button = pan (tunnel)
         NodeCanvas.Focus();   // grabbing the node body commits + deselects any open param field
         Point local = e.GetPosition(box);
-        bool right = local.X >= box.Bounds.Width - ResizeEdge;
-        bool bottom = local.Y >= box.Bounds.Height - ResizeEdge;
-
-        if (right || bottom)   // grabbed an edge/corner -> resize
+        bool sizable = box.Tag is NodeInstance { Collapsed: false };   // collapsed node: drag only
+        if (sizable && local.X >= box.Bounds.Width - ResizeEdge)   // grabbed the right edge -> resize (width only; height follows content)
         {
             _resizing = box;
-            _resizeRight = right;
-            _resizeBottom = bottom;
             _resizeStartPos = e.GetPosition(NodeCanvas);
             _resizeStartW = box.Bounds.Width;
-            _resizeStartH = box.Bounds.Height;
 
-            // measure the content unconstrained -> the smallest size that still fits everything (+ border)
+            // measure the content unconstrained -> the narrowest width that still fits everything (+ border)
             box.Child?.Measure(Size.Infinity);
             _natW = (box.Child?.DesiredSize.Width ?? 0) + 2;
-            _natH = (box.Child?.DesiredSize.Height ?? 0) + 2;
 
             e.Pointer.Capture(box);
             return;
@@ -76,9 +70,7 @@ public partial class MainWindow : Window
         {
             Point rp = e.GetPosition(NodeCanvas);
             double minW = Math.Max(ResizeMinW, _natW);   // never below the content's natural width
-            double minH = Math.Max(ResizeMinH, _natH);
-            if (_resizeRight) _resizing.Width = Math.Max(minW, _resizeStartW + (rp.X - _resizeStartPos.X));
-            if (_resizeBottom) _resizing.Height = Math.Max(minH, _resizeStartH + (rp.Y - _resizeStartPos.Y));
+            _resizing.Width = Math.Max(minW, _resizeStartW + (rp.X - _resizeStartPos.X));
             RedrawWiresLive();   // ports move as the node grows -> redraw from live positions
             return;
         }
@@ -89,12 +81,9 @@ public partial class MainWindow : Window
             if (sender is Border h)
             {
                 Point l = e.GetPosition(h);
-                bool r = l.X >= h.Bounds.Width - ResizeEdge;
-                bool b = l.Y >= h.Bounds.Height - ResizeEdge;
-                h.Cursor = r && b ? new Cursor(StandardCursorType.BottomRightCorner)
-                         : r ? new Cursor(StandardCursorType.SizeWestEast)
-                         : b ? new Cursor(StandardCursorType.SizeNorthSouth)
-                         : Cursor.Default;
+                bool sizable = h.Tag is NodeInstance { Collapsed: false };
+                h.Cursor = sizable && l.X >= h.Bounds.Width - ResizeEdge
+                    ? new Cursor(StandardCursorType.SizeWestEast) : Cursor.Default;
             }
             return;
         }
@@ -171,10 +160,13 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = new Cursor(StandardCursorType.Hand),
         };
+        double sizedW = double.NaN;   // user-resized width, put back on expand
         void ToggleCollapse()
         {
             node.Collapsed = !node.Collapsed;
             chevron.Text = node.Collapsed ? "▸" : "▾";
+            if (node.Collapsed) { sizedW = box.Width; box.Width = double.NaN; }
+            else box.Width = sizedW;
             foreach (Control c in detail) c.IsVisible = !node.Collapsed;
             NodeCanvas.UpdateLayout();             // ports settle at new positions before we cache them
             RecomputeOffsets(box);
