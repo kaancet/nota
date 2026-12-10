@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;   // ToggleButton
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -32,7 +33,7 @@ public partial class MainWindow : Window
         w.Show(this);
     }
 
-    private sealed class PlotWindow : Window
+    private sealed partial class PlotWindow : Window
     {
         private readonly NativeWebView _web = new();
         private readonly TextBlock _status = new() { Margin = new Thickness(8, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -51,16 +52,24 @@ public partial class MainWindow : Window
             _name = name; _report = report;
             var save = new Button { Content = "Save Plot", Margin = new Thickness(6) };
             save.Click += async (_, _) => await Save();
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, Children = { save, _status } };
+            var gear = new ToggleButton { Content = "⚙", Margin = new Thickness(6, 6, 0, 6) };   // axes panel (MainWindow.PlotAxes.cs)
+            ToolTip.SetTip(gear, "Axes: limits, scale, ticks, label, grid");
+            gear.Click += (_, _) => ShowAxes(gear.IsChecked == true);
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Children = { gear, save, _status } };
             DockPanel.SetDock(bar, Dock.Bottom);
-            Content = new DockPanel { Children = { bar, _web } };
+            _axesPanel = BuildAxesPanel();
+            DockPanel.SetDock(_axesPanel, Dock.Left);
+            Content = new DockPanel { Children = { bar, _axesPanel, _web } };
 
             _web.AdapterCreated += (_, _) => _ready = true;
-            _web.WebMessageReceived += (_, e) =>   // "<type>:<base64>" from the export script
+            _web.WebMessageReceived += (_, e) =>   // "<type>:<payload>": export results (base64) and axes messages (json/text)
             {
                 string body = e.Body ?? "";
                 int i = body.IndexOf(':');
-                if (i > 0 && _pending.TryGetValue(body[..i], out var t)) t.TrySetResult(body[(i + 1)..]);
+                if (i <= 0) return;
+                string type = body[..i], rest = body[(i + 1)..];
+                if (type.StartsWith("axes", StringComparison.Ordinal)) Dispatcher.UIThread.Post(() => OnAxesMessage(type, rest));
+                else if (_pending.TryGetValue(type, out var t)) t.TrySetResult(rest);
             };
             Opened += (_, _) =>
             {
@@ -71,6 +80,7 @@ public partial class MainWindow : Window
             _web.NavigationCompleted += async (_, _) =>
             {
                 try { await _web.InvokeScript(FitScript); } catch { /* page not ready: the figure stays at its preset size */ }
+                try { await _web.InvokeScript(AxesScript); } catch { /* no axes panel for this page */ }
             };
             Closed += (_, _) => Cleanup();
             Load(html);
