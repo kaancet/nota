@@ -100,15 +100,15 @@ public partial class MainWindow : Window
         }
     }
 
-    // Cmd+Shift+R: run only the selected node and its ancestors (server prunes via preview).
+    // Cmd+Shift+R: run the selected node and its ancestors; every one of them keeps its result.
     private void OnRunToNode(object? sender, EventArgs e)
     {
         NodeInstance? only = SoleNode();
         if (only is null) { SetStatus("select one node to run to", StatusKind.Warning); return; }
-        RunToNode(only);
+        RunAll(new[] { only });
     }
 
-    // run `only` and its ancestors via preview; shows just that node's result. Also used by data-file open.
+    // run `only` and its ancestors via preview; shows just that node's result. Used by data-file open.
     private void RunToNode(NodeInstance only)
     {
         try

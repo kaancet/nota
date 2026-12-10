@@ -192,7 +192,7 @@ public partial class MainWindow : Window
             Cursor = new Cursor(StandardCursorType.Hand),
         };
         ToolTip.SetTip(runTo, "Run to this node");
-        runTo.Click += (_, _) => RunToNode(node);
+        runTo.Click += (_, _) => RunAll(new[] { node });   // node + ancestors; keeps every upstream result
 
         // colored title bar: label (fills) + run-to + chevron (right)
         var titleGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
