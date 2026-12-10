@@ -182,8 +182,28 @@ public partial class MainWindow : Window
         }
         chevron.PointerPressed += (_, ev) => { ev.Handled = true; ToggleCollapse(); };   // don't start a node drag
 
-        // colored title bar: label (fills) + chevron (right)
-        var titleGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        // ▶ runs this node and its ancestors (same as Cmd+Shift+R on the selection)
+        // ponytail: theme Button gives hover/press states; Button marks the press handled, so no node drag
+        var runTo = new Button
+        {
+            Content = "▶",
+            FontSize = 9,
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Colors.White, 0.15),
+            BorderBrush = new SolidColorBrush(Colors.White, 0.6),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(5, 1),
+            MinHeight = 0,
+            Margin = new Thickness(8, 0, 6, 0),   // gap from title text
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+        ToolTip.SetTip(runTo, "Run to this node");
+        runTo.Click += (_, _) => RunToNode(node);
+
+        // colored title bar: label (fills) + run-to + chevron (right)
+        var titleGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
         var titleText = new TextBlock
         {
             Text = node.Type.Label,
@@ -194,8 +214,10 @@ public partial class MainWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
         };
         Grid.SetColumn(titleText, 0);
-        Grid.SetColumn(chevron, 1);
+        Grid.SetColumn(runTo, 1);
+        Grid.SetColumn(chevron, 2);
         titleGrid.Children.Add(titleText);
+        titleGrid.Children.Add(runTo);
         titleGrid.Children.Add(chevron);
         var titleBar = new Border
         {
