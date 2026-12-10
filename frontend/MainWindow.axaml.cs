@@ -162,7 +162,26 @@ public partial class MainWindow : Window
     private JsonElement? BackendRequest(string method, object? parameters = null, TimeSpan? timeout = null)
     {
         if (_backend is null) { SetStatus("backend not connected", StatusKind.Error); return null; }
+        if (_busy) { SetStatus("busy — run in progress", StatusKind.Warning); return null; }   // one pipe: never interleave
         return _backend.Request(method, parameters, timeout);
+    }
+
+    // Every request starts on the UI thread, so a plain flag gates the single stdio pipe (no lock needed).
+    private bool _busy;    // a request is in flight off the UI thread
+    private int _runGen;   // bumped by load/new/close: a late result for an older graph is dropped
+
+    // run/preview off the UI thread; the continuation comes back on it (Avalonia sync context)
+    private async Task<JsonElement?> BackendRequestAsync(string method, object? parameters)
+    {
+        if (_backend is null) { SetStatus("backend not connected", StatusKind.Error); return null; }
+        if (_busy) return null;
+        Backend backend = _backend;
+        bool runEnabled = RunButton.IsEnabled;   // keep a protocol-mismatch disable
+        _busy = true;
+        RunButton.IsEnabled = false;
+        SetStatus("running…", StatusKind.Neutral);
+        try { return await Task.Run(() => backend.Request(method, parameters)); }
+        finally { _busy = false; RunButton.IsEnabled = runEnabled; }
     }
 
     private const string ProtocolMajor = "1";   // PROTOCOL.md: the frontend refuses a MAJOR mismatch
@@ -277,6 +296,7 @@ public partial class MainWindow : Window
     // runs when the window closes -> shut the Python backend down (no stray processes)
     protected override void OnClosed(EventArgs e)
     {
+        _runGen++;   // an in-flight run fails when the backend goes; drop it quietly
         _backend?.Dispose();
         base.OnClosed(e);
     }

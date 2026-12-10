@@ -385,7 +385,7 @@ public partial class MainWindow : Window
 
         ZoomToFit(added.Values.ToList(), added.Values.Min(n => n.Y) - top, reach);
         // only the new steps (and the Profile they came from): running everything could re-fire Write nodes
-        RunAll(profile is null ? added.Values : added.Values.Append(profile));
+        _ = RunAll(profile is null ? added.Values : added.Values.Append(profile));
         if (NodeBox(added[t.result]) is { } result) SelectNode(result, additive: false);
     }
 }

@@ -50,18 +50,21 @@ public partial class MainWindow : Window
 
     // Run (button + Cmd+R) and Run to Selected Node (Cmd+Shift+R). NativeMenuItem.Click hands an
     // EventHandler (EventArgs), the Button a RoutedEventHandler -> thin adapters onto the real logic.
-    private void OnRun(object? sender, RoutedEventArgs e) => RunAll();
-    private void OnRunMenu(object? sender, EventArgs e) => RunAll();
+    private void OnRun(object? sender, RoutedEventArgs e) => _ = RunAll();
+    private void OnRunMenu(object? sender, EventArgs e) => _ = RunAll();
 
     // the whole graph, or just `targets` and what feeds them
-    private void RunAll(IEnumerable<NodeInstance>? targets = null)
+    // async: the UI stays live during the run. Fire-and-forget callers (`_ = RunAll()`) are safe: it catches everything.
+    private async Task RunAll(IEnumerable<NodeInstance>? targets = null)
     {
+        if (_busy) return;   // a run is already in flight (Run is disabled; Cmd+R lands here)
+        int gen = _runGen;
         try
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             JsonElement doc = JsonSerializer.SerializeToElement(BuildGraphDoc(targets is null ? null : WithAncestors(targets)));   // snapshot: params are mutable
-            JsonElement? rr = BackendRequest("run_graph", new { graph = doc });
-            if (rr is null) return;
+            JsonElement? rr = await BackendRequestAsync("run_graph", new { graph = doc });
+            if (rr is null || gen != _runGen) return;   // graph was loaded/cleared meanwhile: drop stale results
             JsonElement resp = rr.Value;
             sw.Stop();
             if (resp.TryGetProperty("error", out JsonElement topErr))   // whole request failed (e.g. cycle)
@@ -96,6 +99,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (gen != _runGen) return;   // e.g. window closed mid-run: the backend went away
             SetStatus($"run error: {ex.Message}", StatusKind.Error);
         }
     }
@@ -105,17 +109,19 @@ public partial class MainWindow : Window
     {
         NodeInstance? only = SoleNode();
         if (only is null) { SetStatus("select one node to run to", StatusKind.Warning); return; }
-        RunAll(new[] { only });
+        _ = RunAll(new[] { only });
     }
 
     // run `only` and its ancestors via preview; shows just that node's result. Used by data-file open.
-    private void RunToNode(NodeInstance only)
+    private async Task RunToNode(NodeInstance only)
     {
+        if (_busy) return;
+        int gen = _runGen;
         try
         {
             JsonElement doc = JsonSerializer.SerializeToElement(BuildGraphDoc());
-            JsonElement? rr = BackendRequest("preview", new { graph = doc, node_id = only.Id });
-            if (rr is null) return;
+            JsonElement? rr = await BackendRequestAsync("preview", new { graph = doc, node_id = only.Id });
+            if (rr is null || gen != _runGen) return;
             JsonElement resp = rr.Value;
             if (resp.TryGetProperty("error", out JsonElement topErr))
             {
@@ -139,6 +145,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (gen != _runGen) return;   // e.g. window closed mid-run: the backend went away
             SetStatus($"run error: {ex.Message}", StatusKind.Error);
         }
     }
