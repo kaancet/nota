@@ -20,9 +20,10 @@ public partial class MainWindow : Window
 
     private readonly Dictionary<string, PlotWindow> _plotWindows = new();
 
-    // one window per node: a second click reloads the same window with the latest run
+    // one window per node: a second click reloads the same window with the latest run (or the browser, per Settings)
     private void ShowPlot(string id, string kind, string html)
     {
+        if (_settings.plot_window == "browser") { OpenHtml(html); return; }   // Settings > Plotting
         if (_plotWindows.TryGetValue(id, out PlotWindow? open)) { open.Load(html); open.Activate(); return; }
         PlotWindow w;
         try { w = new PlotWindow($"{kind} · {id}", id, html, (text, ok) => SetStatus(text, ok ? StatusKind.Success : StatusKind.Error)); }

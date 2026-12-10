@@ -3,7 +3,14 @@
              x:Class="Nota.App"
              Name="Nota"
              RequestedThemeVariant="Default">
-             <!-- "Default" follows the system theme; "Dark"/"Light" force one. Set via View > Theme. -->
+             <!-- "Default" follows the system theme; "Dark"/"Light" force one. Set in Settings > General (~/.nota/settings.json). -->
+
+    <!-- macOS app menu (nota > Settings…); off macOS this is not shown, Edit > Settings… is used instead -->
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="Settings…" Gesture="Cmd+OemComma" Click="OnSettings"/>
+        </NativeMenu>
+    </NativeMenu.Menu>
 
     <Application.Resources>
         <ResourceDictionary>

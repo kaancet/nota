@@ -1,5 +1,6 @@
 """Plot sinks: a frame -> a self-contained interactive HTML payload (bokeh via behaviz)."""
 
+import polars as pl
 from helpers import covers
 
 from nota.core import Graph, manifest, run
@@ -261,3 +262,15 @@ def test_broken_preset_file_names_the_file(tmp_path, monkeypatch):
     bad.write_text("{not json")
     with pytest.raises(ValueError, match="bad.json"):
         _scatter_fig("bad")
+
+
+def test_plot_row_limit_from_settings(tmp_path, monkeypatch):
+    from nota.nodes.plots import _collect, row_limit
+    f = tmp_path / "settings.json"
+    monkeypatch.setenv("NOTA_SETTINGS", str(f))
+    frame = pl.LazyFrame({"x": range(3000)})
+    assert row_limit() == 10_000 and _collect(frame).height == 3000   # no file -> default
+    f.write_text('{"plot_row_limit": 1500}')
+    assert _collect(frame).height == 1500
+    f.write_text('{"plot_row_limit": 5}')
+    assert row_limit() == 1000                                        # clamped

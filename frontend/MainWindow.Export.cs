@@ -13,7 +13,7 @@ public partial class MainWindow : Window
 {
     // --- export the selected node's table (Output panel: Copy / Save…) ---
 
-    private const int CopyRowLimit = 100_000;   // future setting, see docs/SETTINGS.md
+    private const int SafeCopyRows = 100_000;   // "All or nothing" copies tables up to this size (Settings > Input/Output)
 
     // the graph doc behind _results: export what is on screen, not later canvas edits
     private JsonElement _lastRunDoc;
@@ -35,33 +35,46 @@ public partial class MainWindow : Window
         : response.GetProperty("result").TryGetProperty("error", out JsonElement node) ? node.GetString()
         : null;
 
-    private static string TsvCell(JsonElement c) =>
-        c.ValueKind == JsonValueKind.Null ? "" : CellText(c).Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
+    private static string TsvCell(JsonElement c, string decimalSep) => c.ValueKind switch
+    {
+        JsonValueKind.Null => "",
+        JsonValueKind.Number => c.GetRawText().Replace(".", decimalSep),
+        _ => CellText(c).Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '),
+    };
 
-    // all or nothing: partial data never reaches the clipboard
+    // "All or nothing" (default): partial data never reaches the clipboard. "Up to limit": copy what fits, say what not.
     private async void OnCopyTable(object? sender, RoutedEventArgs e)
     {
         try
         {
             var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
             if (clipboard is null || ExportTarget() is not { } target) return;
-            JsonElement? r = BackendRequest("preview", new { graph = target.Graph, node_id = target.Id, n = CopyRowLimit });
+            bool all = _settings.copy_all_or_nothing;
+            int limit = all ? SafeCopyRows : _settings.copy_row_limit;
+            JsonElement? r = BackendRequest("preview", new { graph = target.Graph, node_id = target.Id, n = limit });
             if (r is null) return;
             if (ExportError(r.Value) is { } error) { SetStatus($"copy error: {error}", StatusKind.Error); return; }
 
             JsonElement p = r.Value.GetProperty("result");
             var cols = p.GetProperty("columns").EnumerateArray().Select(c => c.GetString()!).ToList();
             int totalCols = p.GetProperty("shape")[1].GetInt32();
-            string? tooLarge = p.GetProperty("truncated").GetBoolean() ? $"{CopyRowLimit:N0} rows"
-                : totalCols > cols.Count ? $"{cols.Count} columns"
-                : null;
-            if (tooLarge is not null) { SetStatus($"too large to copy (over {tooLarge}). Use Save…", StatusKind.Warning); return; }
+            bool rowsCut = p.GetProperty("truncated").GetBoolean(), colsCut = totalCols > cols.Count;
+            if (all && (rowsCut || colsCut))
+            {
+                string over = rowsCut ? $"{limit:N0} rows" : $"{cols.Count} columns";
+                SetStatus($"too large to copy (over {over}). Use Save…, or Settings › Input/Output › Up to limit", StatusKind.Warning);
+                return;
+            }
 
+            string sep = DecimalSep;
             var lines = new List<string> { string.Join('\t', cols) };
             lines.AddRange(p.GetProperty("rows").EnumerateArray()
-                .Select(row => string.Join('\t', row.EnumerateArray().Select(TsvCell))));
+                .Select(row => string.Join('\t', row.EnumerateArray().Select(c => TsvCell(c, sep)))));
             await clipboard.SetTextAsync(string.Join('\n', lines));
-            SetStatus($"copied {lines.Count - 1:N0} rows × {cols.Count} cols", StatusKind.Success);
+            string left = (rowsCut ? $" · rows after {limit:N0} left out (limit)" : "")
+                        + (colsCut ? $" · {totalCols - cols.Count} columns left out" : "");
+            SetStatus($"copied {lines.Count - 1:N0} rows × {cols.Count} cols{left}",
+                left.Length > 0 ? StatusKind.Warning : StatusKind.Success);
         }
         catch (Exception ex) { SetStatus($"copy error: {ex.Message}", StatusKind.Error); }
     }
@@ -92,9 +105,13 @@ public partial class MainWindow : Window
                 SetStatus("save refused: the graph reads that file. Pick another name.", StatusKind.Warning);
                 return;
             }
-            string kind = path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) ? "sink.write_excel" : "sink.write_csv";
+            bool excel = path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase);
+            string kind = excel ? "sink.write_excel" : "sink.write_csv";
+            // Settings > Input/Output: decimal comma (CSV, the node then uses ;) / plain numbers (Excel)
+            object prm = excel ? new { path, plain_numbers = _settings.excel_numbers == "plain" }
+                               : new { path, decimal_comma = DecimalSep == "," };
             var nodes = target.Graph.GetProperty("nodes").EnumerateArray().Cast<object>().ToList();
-            nodes.Add(new { id = "__export", kind, @params = new { path }, inputs = new { frame = new[] { new[] { target.Id, "out" } } } });
+            nodes.Add(new { id = "__export", kind, @params = prm, inputs = new { frame = new[] { new[] { target.Id, "out" } } } });
             JsonElement? r = BackendRequest("preview", new { graph = new { nodes }, node_id = "__export" });
             if (r is null) return;
             if (ExportError(r.Value) is { } error) SetStatus($"save error: {error}", StatusKind.Error);

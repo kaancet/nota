@@ -37,7 +37,7 @@ public partial class MainWindow : Window
         NodeCanvas.Children.OfType<Border>().LastOrDefault(b => b.Tag is NodeInstance && b.Bounds.Contains(world))
             ?.Tag is NodeInstance n && SourceExts.ContainsKey(n.Type.Kind) ? n : null;
 
-    // swap the path only; no automatic run -- that would overwrite what Write nodes produced last time
+    // swap the path; no automatic run unless Settings say so -- it would overwrite what Write nodes produced last time
     private void ReplaceSource(NodeInstance node, string path)
     {
         string ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
@@ -51,6 +51,7 @@ public partial class MainWindow : Window
         node.Params["path"] = path;
         TextBox? field = NodeBox(node)?.GetLogicalDescendants().OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "path");
         if (field is not null) field.Text = path;
+        if (_settings.replace_then_run) { RunAll(); return; }   // Settings > Input/Output > Workflow
         SetStatus($"replaced {System.IO.Path.GetFileName(old)} → {System.IO.Path.GetFileName(path)} · press Run", StatusKind.Success);
     }
 

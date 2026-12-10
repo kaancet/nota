@@ -19,6 +19,7 @@ from typing import Literal, NewType
 import polars as pl
 
 from nota.core.registry import node
+from nota.core.settings import setting_int
 
 Figure = NewType("Figure", object)
 
@@ -34,14 +35,16 @@ def _load_viz():
         _bv = bv
 
 
-_ROWCAP = 10_000
+def row_limit() -> int:
+    """Rows a plot draws at most (Settings > Plotting); the rest is left out. Bokeh HTML gets heavy past ~1M."""
+    return setting_int("plot_row_limit", 10_000, 1_000, 1_000_000)
 
 
 def _collect(frame: pl.LazyFrame) -> pl.DataFrame:
     if isinstance(frame, pl.LazyFrame):
-        return frame.head(_ROWCAP).collect()
+        return frame.head(row_limit()).collect()
     if isinstance(frame, pl.DataFrame):
-        return frame.head(_ROWCAP)
+        return frame.head(row_limit())
     return frame
 
 

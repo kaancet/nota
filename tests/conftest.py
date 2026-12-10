@@ -7,9 +7,10 @@ import tempfile
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "covers(kind): behavioral test for a builtin node kind")
-    # Hermetic: tests never read ~/.nota/nodes or ~/.nota/figure_presets
+    # Hermetic: tests never read ~/.nota/nodes, ~/.nota/figure_presets or ~/.nota/settings.json
     os.environ.setdefault("NOTA_USER_NODES", tempfile.mkdtemp(prefix="nota_test_"))
     os.environ.setdefault("NOTA_FIGURE_PRESETS", tempfile.mkdtemp(prefix="nota_presets_"))
+    os.environ.setdefault("NOTA_SETTINGS", os.path.join(tempfile.mkdtemp(prefix="nota_settings_"), "settings.json"))
 
 
 def pytest_collection_modifyitems(config, items):

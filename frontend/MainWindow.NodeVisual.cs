@@ -460,6 +460,38 @@ public partial class MainWindow : Window
         if (folders.Count > 0) field.Text = folders[0].Path.LocalPath;
     }
 
+    // a node that writes a file (sink.write_csv, LazyFrame.sink_parquet, ...) -> the file's extension, else null
+    private static string? WriteExtension(string kind)
+    {
+        string name = kind[(kind.LastIndexOf('.') + 1)..];
+        if (!name.StartsWith("write_") && !name.StartsWith("sink_")) return null;
+        string fmt = name[(name.IndexOf('_') + 1)..];
+        return fmt switch { "excel" => "xlsx", "ipc" => "arrow", "" => null, _ => fmt };
+    }
+
+    // writers: a Save dialog, so a new file name can be typed (the Open dialog only accepts existing files)
+    private static async void BrowseForSavePath(TextBox field, string ext)
+    {
+        if (TopLevel.GetTopLevel(field) is not { } top) return;
+        string current = field.Text ?? "";
+        var options = new FilePickerSaveOptions
+        {
+            Title = "Save as",
+            DefaultExtension = ext,
+            SuggestedFileName = current.Length > 0 ? System.IO.Path.GetFileName(current) : $"output.{ext}",
+            FileTypeChoices = new[] { new FilePickerFileType(ext.ToUpperInvariant()) { Patterns = new[] { "*." + ext } } },
+        };
+        try
+        {
+            string? dir = System.IO.Path.GetDirectoryName(current);
+            if (!string.IsNullOrEmpty(dir) && System.IO.Directory.Exists(dir))
+                options.SuggestedStartLocation = await top.StorageProvider.TryGetFolderFromPathAsync(dir);
+        }
+        catch { /* not a usable path -> the dialog's own default */ }
+        IStorageFile? file = await top.StorageProvider.SaveFilePickerAsync(options);
+        if (file is not null) field.Text = file.Path.LocalPath;   // fires TextChanged -> node.Params
+    }
+
     private static async void BrowseForPath(TextBox field, bool preset = false)
     {
         TopLevel? top = TopLevel.GetTopLevel(field);   // the window this field lives in
@@ -753,30 +785,6 @@ public partial class MainWindow : Window
         S(ThemeTableHeader, "NotaTableHeader"); S(ThemeTableZebra, "NotaTableZebra"); S(ThemeAccent, "NotaAccent");
     }
 
-    private void OnThemeDark(object? sender, EventArgs e) => SetTheme(ThemeVariant.Dark);
-    private void OnThemeLight(object? sender, EventArgs e) => SetTheme(ThemeVariant.Light);
-    private void OnThemeSystem(object? sender, EventArgs e) => SetTheme(ThemeVariant.Default);
-
-    private void SetTheme(ThemeVariant v)
-    {
-        if (Application.Current is not null) Application.Current.RequestedThemeVariant = v;   // -> ActualThemeVariantChanged -> SyncTheme
-        UpdateThemeChecks(v);
-    }
-
-    // the View > Theme items (located by header; x:Name doesn't generate fields inside NativeMenu)
-    private NativeMenuItem? _darkItem, _lightItem, _systemItem;
-
-    private void CacheThemeItems()
-    {
-        foreach (NativeMenuItem it in AllMenuItems(NativeMenu.GetMenu(this)))
-            switch (it.Header)
-            {
-                case "Dark": _darkItem = it; break;
-                case "Light": _lightItem = it; break;
-                case "System": _systemItem = it; break;
-            }
-    }
-
     // gestures are written "Cmd+..." (= Meta); off macOS that is the Windows key, so use Ctrl there
     private void UseCtrlGestures()
     {
@@ -795,14 +803,6 @@ public partial class MainWindow : Window
                 yield return it;
                 foreach (NativeMenuItem c in AllMenuItems(it.Menu)) yield return c;
             }
-    }
-
-    // check exactly the active theme in View > Theme (Default == System)
-    private void UpdateThemeChecks(ThemeVariant v)
-    {
-        if (_darkItem is not null) _darkItem.IsChecked = v == ThemeVariant.Dark;
-        if (_lightItem is not null) _lightItem.IsChecked = v == ThemeVariant.Light;
-        if (_systemItem is not null) _systemItem.IsChecked = v == ThemeVariant.Default;
     }
 
     // port fill color by the data type it carries/expects

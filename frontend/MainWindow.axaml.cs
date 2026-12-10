@@ -114,11 +114,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        LoadSettings();                                  // saved theme, before the first SyncTheme
         SyncTheme();                                     // pull theme colors into the shared brushes
         ActualThemeVariantChanged += (_, _) => SyncTheme();   // recolor on Dark/Light/System change
-        CacheThemeItems();
         UseCtrlGestures();
-        UpdateThemeChecks(Application.Current?.RequestedThemeVariant ?? ThemeVariant.Default);
+        HideSettingsItemOnMac();
 
         // zoom + pan: transform the canvas content; the viewport Border clips it (#10)
         NodeCanvas.RenderTransform = new TransformGroup { Children = { _zoom, _pan } };

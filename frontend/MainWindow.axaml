@@ -49,6 +49,9 @@
                                 </NativeMenu>
                             </NativeMenuItem.Menu>
                         </NativeMenuItem>
+                        <NativeMenuItemSeparator/>
+                        <!-- off macOS only (hidden in code); macOS has nota > Settings… in App.axaml -->
+                        <NativeMenuItem Header="Settings…" Gesture="Cmd+OemComma" Click="OnSettings"/>
                     </NativeMenu>
                 </NativeMenuItem.Menu>
             </NativeMenuItem>
@@ -64,15 +67,6 @@
                 <NativeMenuItem.Menu>
                     <NativeMenu>
                         <NativeMenuItem Header="Zoom to Fit" Gesture="Cmd+0" Click="OnZoomToFit"/>
-                        <NativeMenuItem Header="Theme">
-                            <NativeMenuItem.Menu>
-                                <NativeMenu>
-                                    <NativeMenuItem Header="Dark" ToggleType="CheckBox" Click="OnThemeDark"/>
-                                    <NativeMenuItem Header="Light" ToggleType="CheckBox" Click="OnThemeLight"/>
-                                    <NativeMenuItem Header="System" ToggleType="CheckBox" Click="OnThemeSystem"/>
-                                </NativeMenu>
-                            </NativeMenuItem.Menu>
-                        </NativeMenuItem>
                     </NativeMenu>
                 </NativeMenuItem.Menu>
             </NativeMenuItem>

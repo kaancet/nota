@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
@@ -20,4 +21,8 @@ public partial class App : Application
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    // nota > Settings… (macOS app menu)
+    private void OnSettings(object? sender, EventArgs e) =>
+        ((ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow as MainWindow)?.OpenSettings();
 }

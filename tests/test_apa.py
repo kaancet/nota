@@ -103,3 +103,33 @@ def test_chi2_table_dropdown():
     observed = _run("pg.chi2_independence", {"x": "g", "y": "h", "table": "observed"})
     assert observed.columns == ["g", "i", "j"] and observed.select("i", "j").sum_horizontal().to_list() == [12, 12]
     assert _run("pg.chi2_independence", {"x": "g", "y": "h", "table": "expected"})["i"].to_list() == [6.0, 6.0]
+
+
+def test_decimals_setting_changes_statistics_p_and_eta():
+    row = pd.DataFrame([dict(T=-2.39417, dof=25.4432, p_val=0.024345, CI95=np.array([-1.42, -0.11]), cohen_d=0.81912)],
+                       index=["x"])
+    assert apa_lines("ttest", row, digits=(3, 4))[0] == "t(25.443) = -2.394, p = .0243, d = 0.819, 95% CI [-1.42, -0.11]"
+    anova = pd.DataFrame({"Source": ["g", "Within"], "DF": [1, 28], "F": [0.20034, float("nan")],
+                          "p_unc": [0.65791, float("nan")], "np2": [0.00712, float("nan")]})
+    assert apa_lines("anova", anova, digits=(1, 2))[0] == "F(1, 28) = 0.2, p = .66, ηp² = .01"
+
+
+def test_p_limits_follow_p_decimals():
+    row = lambda p: pd.DataFrame([dict(ddof1=1, H=1.0, p_unc=p)], index=["x"])
+    assert apa_lines("kruskal", row(0.0005), digits=(2, 4))[0] == "H(1) = 1.00, p = .0005"
+    assert apa_lines("kruskal", row(0.00005), digits=(2, 4))[0] == "H(1) = 1.00, p < .0001"
+    assert apa_lines("kruskal", row(0.99995), digits=(2, 4))[0] == "H(1) = 1.00, p > .9999"
+    assert apa_lines("kruskal", row(0.995), digits=(2, 2))[0] == "H(1) = 1.00, p > .99"
+
+
+def test_decimals_read_from_settings_file(tmp_path, monkeypatch):
+    from nota.nodes.apa import decimals
+    f = tmp_path / "settings.json"
+    monkeypatch.setenv("NOTA_SETTINGS", str(f))
+    assert decimals() == (2, 3)                                   # no file
+    f.write_text('{"theme": "dark", "apa_decimals": 4, "apa_p_decimals": 9}')
+    assert decimals() == (4, 5)                                   # clamped to 5
+    f.write_text('{"apa_decimals": "x", "apa_p_decimals": true}')
+    assert decimals() == (2, 3)                                   # wrong types -> defaults
+    f.write_text("{not json")
+    assert decimals() == (2, 3)

@@ -17,9 +17,14 @@ def preview_sink(frame: object, *, n: int = 50) -> dict:
 
 
 @node("sink.write_csv", "Sink")
-def write_csv(frame: pl.LazyFrame, *, path: str, separator: str = ",") -> str:
-    """Stream a frame to a CSV file. Returns the written path."""
-    frame.sink_csv(path, separator=separator)
+def write_csv(frame: pl.LazyFrame, *, path: str, separator: str = ",", decimal_comma: bool = False) -> str:
+    """Stream a frame to a CSV file. Returns the written path.
+
+    decimal_comma: write 1,5 instead of 1.5 (e.g. for a German/French Excel); a "," separator then becomes ";".
+    """
+    if decimal_comma and separator == ",":
+        separator = ";"
+    frame.sink_csv(path, separator=separator, decimal_comma=decimal_comma)
     return path
 
 
@@ -31,9 +36,16 @@ def write_parquet(frame: pl.LazyFrame, *, path: str) -> str:
 
 
 @node("sink.write_excel", "Sink")
-def write_excel(frame: pl.LazyFrame, *, path: str, sheet_name: str = "Sheet1") -> str:
-    """Write the table to an .xlsx file (one sheet). Collects the table in memory."""
-    frame.collect().write_excel(path, worksheet=sheet_name)
+def write_excel(frame: pl.LazyFrame, *, path: str, sheet_name: str = "Sheet1", plain_numbers: bool = False) -> str:
+    """Write the table to an .xlsx file (one sheet). Collects the table in memory.
+
+    plain_numbers: Excel's General format instead of polars' styling (red negatives, 3 decimals,
+    thousands separators). Display only either way: cells keep their full values.
+    """
+    numeric = (pl.Float32, pl.Float64, pl.Int8, pl.Int16, pl.Int32, pl.Int64,
+               pl.UInt8, pl.UInt16, pl.UInt32, pl.UInt64)
+    plain = {numeric: "General"} if plain_numbers else None
+    frame.collect().write_excel(path, worksheet=sheet_name, dtype_formats=plain)
     return path
 
 
