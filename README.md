@@ -7,15 +7,19 @@ Load a table, build the analysis as a graph of steps, and see the result of *eve
 
 <!-- screenshot: hero.png — canvas with source → profile → clean → summarize → plot, output table open -->
 
-nota is built on [polars](https://pola.rs), so it handles files that Excel will not open, and on [pingouin](https://pingouin-stats.org) for statistics.
+nota is built on:
+- [polars](https://pola.rs) for handling data,
+- [pingouin](https://pingouin-stats.org) for statistics,
+- [bokeh](https://bokeh.org/) (through [behaviz](https://behaviz.readthedocs.io/en/latest/)) for plotting,
+- COMING SOON! [xarray](https://docs.xarray.dev/en/stable/index.html) for handling multi-dimensional data
 
-> **Status: early draft (0.1).** The app works but still in development phase. Expect rough edges and please report them.
+> **Status: in development (0.3).** The app works but still in development phase. Expect rough edges and please report them.
 
 ---
 
 ## Why nota
 
-The name nota comes from the combination of *node* and *data*. **Nota** also means a musical note in Turkish, so you can think of it as composing data analysis pipelines.
+The name nota comes from the combination of *node* and *data*. **Nota** also means a musical note in Turkish, so you can think of it as composing data analysis pipelines. 
 
 The idea behind nota is to have a visual tool to create data analysis pipelines that vare reproducible and easy to follow through.
 
