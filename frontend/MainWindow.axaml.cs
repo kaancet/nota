@@ -27,7 +27,7 @@ namespace Nota;
 public partial class MainWindow : Window
 {
     // one Backend for the app's lifetime -> Python starts once and stays running (null if start failed)
-    private readonly Backend? _backend;
+    private Backend? _backend;   // replaced by Stop (kill + restart)
 
     // the full node catalog from the manifest (unfiltered) -> the palette filters/groups this
     private List<NodeType> _allTypes = new();
@@ -162,13 +162,20 @@ public partial class MainWindow : Window
     private JsonElement? BackendRequest(string method, object? parameters = null, TimeSpan? timeout = null)
     {
         if (_backend is null) { SetStatus("backend not connected", StatusKind.Error); return null; }
-        if (_busy) { SetStatus("busy — run in progress", StatusKind.Warning); return null; }   // one pipe: never interleave
+        if (_busy)   // one pipe: never interleave. Shown briefly; the run timer then puts "running…" back
+        {
+            SetStatus("busy — run in progress", StatusKind.Warning);
+            _busyNoteUntil = DateTime.UtcNow.AddSeconds(2);
+            return null;
+        }
         return _backend.Request(method, parameters, timeout);
     }
 
     // Every request starts on the UI thread, so a plain flag gates the single stdio pipe (no lock needed).
     private bool _busy;    // a request is in flight off the UI thread
     private int _runGen;   // bumped by load/new/close: a late result for an older graph is dropped
+    private DateTime _busyNoteUntil;   // the run timer leaves the status alone until then
+    private bool _stopRequested;       // Stop pressed: the in-flight request's backend is being killed
 
     // run/preview off the UI thread; the continuation comes back on it (Avalonia sync context)
     private async Task<JsonElement?> BackendRequestAsync(string method, object? parameters)
@@ -178,10 +185,66 @@ public partial class MainWindow : Window
         Backend backend = _backend;
         bool runEnabled = RunButton.IsEnabled;   // keep a protocol-mismatch disable
         _busy = true;
+        RunButton.Content = "■ Stop";
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        _busyNoteUntil = default;
+        void Tick() { if (!_stopRequested && DateTime.UtcNow >= _busyNoteUntil) SetStatus($"running… {sw.Elapsed.TotalSeconds:0.0} s", StatusKind.Neutral); }
+        var timer = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(100), Avalonia.Threading.DispatcherPriority.Background, (_, _) => Tick());
+        Tick();
+        timer.Start();   // no-op if the ctor already started it
+        try
+        {
+            JsonElement? result = null;
+            try { result = await Task.Run(() => backend.Request(method, parameters)); }
+            catch (Exception) when (_stopRequested) { /* the kill broke the pipe */ }
+            if (!_stopRequested) return result;
+            timer.Stop();
+            await RestartBackend(backend);   // still _busy: nothing else may touch the pipe meanwhile
+            return null;                     // RunAll drops it anyway (StopRun bumped _runGen)
+        }
+        finally
+        {
+            timer.Stop();
+            _busy = _stopRequested = false;
+            RunButton.Content = "▶ Run";
+            RunButton.IsEnabled = runEnabled;
+        }
+    }
+
+    // Stop: kill the backend; BackendRequestAsync sees the broken request and restarts it.
+    private void StopRun()
+    {
+        if (!_busy || _stopRequested || _backend is null) return;
+        _stopRequested = true;
+        _runGen++;   // whatever the killed run returns is dropped
         RunButton.IsEnabled = false;
-        SetStatus("running…", StatusKind.Neutral);
-        try { return await Task.Run(() => backend.Request(method, parameters)); }
-        finally { _busy = false; RunButton.IsEnabled = runEnabled; }
+        SetStatus("stopping…", StatusKind.Neutral);
+        _backend.Kill();
+    }
+
+    // a fresh backend reloads imports + composites from ~/.nota at startup, so nothing is lost; same binary -> no protocol check
+    private async Task RestartBackend(Backend old)
+    {
+        SetStatus("stopped · restarting backend…", StatusKind.Warning);
+        int gen = _runGen;
+        try
+        {
+            Backend fresh = await Task.Run(() =>
+            {
+                old.Dispose();
+                var b = new Backend();
+                try { b.Request("server_info", null, TimeSpan.FromSeconds(90)); return b; }
+                catch { b.Dispose(); throw; }
+            });
+            if (gen != _runGen) { fresh.Dispose(); return; }   // window closed meanwhile: no orphan process
+            _backend = fresh;
+            SetStatus("stopped · backend restarted", StatusKind.Warning);
+        }
+        catch (Exception ex)
+        {
+            _backend = null;   // BackendRequest now says "backend not connected"
+            SetStatus($"stopped · backend restart failed: {ex.Message}", StatusKind.Error);
+        }
     }
 
     private const string ProtocolMajor = "1";   // PROTOCOL.md: the frontend refuses a MAJOR mismatch

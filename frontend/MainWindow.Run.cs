@@ -50,7 +50,7 @@ public partial class MainWindow : Window
 
     // Run (button + Cmd+R) and Run to Selected Node (Cmd+Shift+R). NativeMenuItem.Click hands an
     // EventHandler (EventArgs), the Button a RoutedEventHandler -> thin adapters onto the real logic.
-    private void OnRun(object? sender, RoutedEventArgs e) => _ = RunAll();
+    private void OnRun(object? sender, RoutedEventArgs e) { if (_busy) StopRun(); else _ = RunAll(); }   // the button is Stop while busy
     private void OnRunMenu(object? sender, EventArgs e) => _ = RunAll();
 
     // the whole graph, or just `targets` and what feeds them
