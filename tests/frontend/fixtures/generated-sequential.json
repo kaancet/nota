@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "outcome": "proposal",
+  "proposal": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "complete",
+        "kind": "simple.drop_missing",
+        "params": {
+          "columns": "column_003"
+        }
+      },
+      {
+        "id": "unique",
+        "kind": "simple.remove_duplicates",
+        "params": {
+          "columns": "column_002, column_003",
+          "keep": "first"
+        }
+      },
+      {
+        "id": "means",
+        "kind": "simple.summarize",
+        "params": {
+          "by": "column_002",
+          "metrics": "n(), mean(column_003) as average_time"
+        }
+      },
+      {
+        "id": "ordered",
+        "kind": "simple.sort",
+        "params": {
+          "by": "column_002 desc"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "sourceId": "$table",
+        "sourceOut": "out",
+        "targetId": "complete",
+        "targetIn": "frame"
+      },
+      {
+        "sourceId": "complete",
+        "sourceOut": "out",
+        "targetId": "unique",
+        "targetIn": "frame"
+      },
+      {
+        "sourceId": "unique",
+        "sourceOut": "out",
+        "targetId": "means",
+        "targetIn": "frame"
+      },
+      {
+        "sourceId": "means",
+        "sourceOut": "out",
+        "targetId": "ordered",
+        "targetIn": "frame"
+      }
+    ]
+  },
+  "assumptions": [
+    "Missing measurements are omitted before aggregation."
+  ]
+}

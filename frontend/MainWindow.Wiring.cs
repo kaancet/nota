@@ -226,13 +226,8 @@ public partial class MainWindow : Window
     }
 
     // same strict type rule the backend's connect() enforces
-    private static bool CanConnect(PortRef source, PortRef target)
-    {
-        if (ReferenceEquals(source.Node, target.Node)) return false;   // no wiring a node to itself
-        var strict = new HashSet<string> { "expr", "frame", "series" };
-        string a = source.Port.Type, b = target.Port.Type;
-        return !(strict.Contains(a) && strict.Contains(b) && a != b);
-    }
+    private static bool CanConnect(PortRef source, PortRef target) =>
+        !ReferenceEquals(source.Node, target.Node) && source.Port.IsCompatibleWith(target.Port);
 
     // set a port's EDGE (fill stays the type color)
     private static void SetPortEdge(Shape dot, IBrush stroke, double thickness)

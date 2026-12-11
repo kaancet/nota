@@ -3,7 +3,12 @@ using System.Collections.Generic;
 namespace Nota;
 
 // One input or output port on a node type (from the manifest).
-public record Port(string Name, string Type, bool Variadic, bool Optional, string Doc = "");
+public record Port(string Name, string Type, bool Variadic, bool Optional, string Doc = "")
+{
+    internal bool IsCompatibleWith(Port target) => Type == target.Type || !Strict(Type) || !Strict(target.Type);
+
+    private static bool Strict(string type) => type is "expr" or "frame" or "series";
+}
 
 // One parameter (widget) on a node type (from the manifest).
 // Choices (enum) -> ComboBox. Widget (e.g. "kvlist") -> a special editor instead of a textbox.

@@ -278,6 +278,7 @@ public partial class MainWindow : Window
     // runs when the window closes -> shut the Python backend down (no stray processes)
     protected override void OnClosed(EventArgs e)
     {
+        _analysisKey = null;
         _backend?.Dispose();
         base.OnClosed(e);
     }

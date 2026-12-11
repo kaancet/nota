@@ -42,6 +42,7 @@
                                 <NativeMenu/>
                             </NativeMenuItem.Menu>
                         </NativeMenuItem>
+                        <NativeMenuItem Header="Generate Analysis…" Click="OnGenerateAnalysisMenu"/>
                         <NativeMenuItem Header="Nodes">
                             <NativeMenuItem.Menu>
                                 <NativeMenu>
@@ -105,14 +106,16 @@
     <Grid ColumnDefinitions="250,3,*,3,280">
 
         <!-- ============ LEFT: palette ============ -->
-        <!-- rows: title, run, search, list (* = fills the rest) -->
-        <Grid Grid.Column="0" Margin="8" RowDefinitions="Auto,Auto,Auto,*">
+        <!-- rows: title, run, generate, search, list (* = fills the rest) -->
+        <Grid Grid.Column="0" Margin="8" RowDefinitions="Auto,Auto,Auto,Auto,*">
             <Button Grid.Row="1" x:Name="RunButton" Content="▶ Run" Click="OnRun"
                     Margin="0,6,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
-            <TextBox Grid.Row="2" x:Name="SearchBox" PlaceholderText="Search nodes…" FontSize="12"
+            <Button Grid.Row="2" x:Name="GenerateAnalysisButton" Content="Generate Analysis…" Click="OnGenerateAnalysis"
+                    Margin="0,6,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+            <TextBox Grid.Row="3" x:Name="SearchBox" PlaceholderText="Search nodes…" FontSize="12"
                      Margin="0,6,0,0" TextChanged="OnSearchChanged"/>
             <!-- collapsible, color-coded category sections; nodes render as an Nx3 card grid. Built in RebuildPalette. -->
-            <ScrollViewer Grid.Row="3" Margin="0,6,0,0" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Row="4" Margin="0,6,0,0" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel x:Name="PaletteList"/>
             </ScrollViewer>
         </Grid>

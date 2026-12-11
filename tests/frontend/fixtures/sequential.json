@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "nodes": [
+    { "id": "complete", "kind": "simple.drop_missing", "params": { "columns": "score" } },
+    { "id": "unique", "kind": "simple.remove_duplicates", "params": { "columns": "group, score", "keep": "first" } },
+    { "id": "means", "kind": "simple.summarize", "params": { "by": "group", "metrics": "n(), mean(score)" } },
+    { "id": "ordered", "kind": "simple.sort", "params": { "by": "group" } }
+  ],
+  "edges": [
+    { "sourceId": "$table", "sourceOut": "out", "targetId": "complete", "targetIn": "frame" },
+    { "sourceId": "complete", "sourceOut": "out", "targetId": "unique", "targetIn": "frame" },
+    { "sourceId": "unique", "sourceOut": "out", "targetId": "means", "targetIn": "frame" },
+    { "sourceId": "means", "sourceOut": "out", "targetId": "ordered", "targetIn": "frame" }
+  ]
+}

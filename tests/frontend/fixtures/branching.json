@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "nodes": [
+    { "id": "group", "kind": "expr.column", "params": { "name": "group" } },
+    { "id": "score", "kind": "expr.column", "params": { "name": "score" } },
+    { "id": "select", "kind": "LazyFrame.select", "params": {} },
+    { "id": "complete", "kind": "simple.drop_missing", "params": { "columns": "score" } },
+    { "id": "means", "kind": "simple.summarize", "params": { "by": "group", "metrics": "n(), mean(score)" } },
+    { "id": "rows", "kind": "sink.preview", "params": { "n": 2 } }
+  ],
+  "edges": [
+    { "sourceId": "$table", "sourceOut": "out", "targetId": "select", "targetIn": "self" },
+    { "sourceId": "group", "sourceOut": "out", "targetId": "select", "targetIn": "exprs" },
+    { "sourceId": "score", "sourceOut": "out", "targetId": "select", "targetIn": "exprs" },
+    { "sourceId": "select", "sourceOut": "out", "targetId": "complete", "targetIn": "frame" },
+    { "sourceId": "complete", "sourceOut": "out", "targetId": "means", "targetIn": "frame" },
+    { "sourceId": "complete", "sourceOut": "out", "targetId": "rows", "targetIn": "frame" }
+  ]
+}
