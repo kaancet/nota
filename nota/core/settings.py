@@ -11,11 +11,20 @@ import os
 from pathlib import Path
 
 
-def setting_int(key: str, default: int, lo: int, hi: int) -> int:
+def _read() -> dict:
     path = os.environ.get("NOTA_SETTINGS") or Path.home() / ".nota" / "settings.json"
     try:
         s = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return default
-    v = s.get(key) if isinstance(s, dict) else None
+        return {}
+    return s if isinstance(s, dict) else {}
+
+
+def setting_int(key: str, default: int, lo: int, hi: int) -> int:
+    v = _read().get(key)
     return min(max(v, lo), hi) if isinstance(v, int) and not isinstance(v, bool) else default
+
+
+def setting_bool(key: str, default: bool) -> bool:
+    v = _read().get(key)
+    return v if isinstance(v, bool) else default

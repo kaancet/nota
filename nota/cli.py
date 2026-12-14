@@ -193,6 +193,9 @@ def main(argv=None) -> int:
 
     import nota.nodes  # noqa: F401  -- register builtins
     from nota.core import load_user_imports, load_user_nodes
+    from nota.nodes import sources
+
+    sources.ENABLED = False  # one-shot process: keeping tables in memory between runs gains nothing
     from nota.core.registry import REGISTRY
     from nota.server import handle
 

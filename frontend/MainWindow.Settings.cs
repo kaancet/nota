@@ -19,12 +19,13 @@ public partial class MainWindow
     // Defaults on every field after theme: an older settings.json without the key still loads.
     // plot_row_limit: nota/nodes/plots.py, row_limit(). plot_window: "app" | "browser" (ShowPlot).
     // copy_*, decimal_sep ("." | "," | "system"), excel_numbers ("styled" | "plain"): Copy / Save… (Export.cs).
-    // replace_then_run: ReplaceSource (DataFile.cs).
+    // replace_then_run: ReplaceSource (DataFile.cs). data_cache, data_cache_mb: nota/nodes/sources.py, _cached().
     private sealed record NotaSettings(string theme, int apa_decimals = 2, int apa_p_decimals = 3,
                                        int plot_row_limit = 10_000, string plot_window = "app",
                                        bool copy_all_or_nothing = true, int copy_row_limit = 100_000,
                                        string decimal_sep = ".", string excel_numbers = "styled",
-                                       bool replace_then_run = false);
+                                       bool replace_then_run = false,
+                                       bool data_cache = true, int data_cache_mb = 6144);
 
     // the decimal separator Copy and Save… as CSV use
     private string DecimalSep => _settings.decimal_sep == "system"
@@ -86,7 +87,8 @@ public partial class MainWindow
         // left: page list; right: the selected page (Claude Desktop style)
         (string Name, Func<Control[]> Build)[] pages =
         {
-            ("General", () => new[] { Section("Appearance", Row("Theme", ThemeToggle())), Section("AI integration", NotYet()) }),
+            ("General", () => new[] { Section("Appearance", Row("Theme", ThemeToggle())), Section("Data cache", DataCacheRows()),
+                                      Section("AI integration", NotYet()) }),
             ("Input/Output", () => new[] { Section("Copy / export", CopyExportRows()), Section("Workflow", WorkflowRows()) }),
             ("Statistics", () => new[] { Section("APA results", ApaRows()) }),
             ("Plotting", () => new[] { Section("Plots", PlotRows()) }),
@@ -300,6 +302,62 @@ public partial class MainWindow
             null, Segmented(new[] { ("Off", "off"), ("On", "on") }, _settings.replace_then_run ? "on" : "off",
                 v => { _settings = _settings with { replace_then_run = v == "on" }; SaveSettings(); })),
     };
+
+    // installed RAM (0 if unknown) and the highest memory limit: 80% of it in 256 MB steps, 8 GB if unknown.
+    // Same rule as nota/nodes/sources.py, max_cache_mb().
+    private static long RamBytes => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+    private static int MaxCacheMb => RamBytes > 0 ? Math.Max(512, (int)((long)(RamBytes * 0.8) / (1 << 20)) / 256 * 256) : 8192;
+
+    // the backend reads both keys at every file read, so a change applies at the next Run without a restart
+    private Control[] DataCacheRows()
+    {
+        int max = MaxCacheMb;
+        double ramGb = RamBytes / (double)(1L << 30);
+        int Limit() => Math.Clamp(_settings.data_cache_mb, 512, max);   // what the backend uses
+        static string Gb(double mb) => $"{mb / 1024:0.##} GB";
+
+        var size = new TextBlock { Width = 72, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
+        var slider = new Slider
+        {
+            Minimum = 512, Maximum = max, TickFrequency = 256, IsSnapToTickEnabled = true, Value = Limit(), Width = 200,
+        };
+        var limit = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { slider, size } };
+        var warning = new TextBlock
+        {
+            FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Brush("#FB8C00"),
+            Text = $"Over half of this computer's memory ({ramGb:0.#} GB). A Run needs memory of its own on top of the " +
+                   "kept data, and so do nota and other apps: with large files the computer can slow down or the Run can " +
+                   "fail. Set it to about what your files need.",
+        };
+        void Refresh()
+        {
+            size.Text = Gb(Limit());
+            limit.IsEnabled = _settings.data_cache;   // the limit only matters while the cache is on
+            limit.Opacity = _settings.data_cache ? 1 : 0.45;
+            warning.IsVisible = _settings.data_cache && RamBytes > 0 && Limit() * (double)(1 << 20) > RamBytes / 2.0;
+        }
+        slider.ValueChanged += (_, e) =>
+        {
+            int mb = (int)e.NewValue;
+            if (mb == _settings.data_cache_mb) return;
+            _settings = _settings with { data_cache_mb = mb }; SaveSettings(); Refresh();
+        };
+        Refresh();
+
+        return new[]
+        {
+            SettingRow("Keep loaded data in memory",
+                "Each data file is read once and kept until it changes on disk, so the next Run, column lists and " +
+                "statistics nodes skip reading it. Stop and quitting nota free the memory. nota run never keeps data.",
+                null, Segmented(new[] { ("Off", "off"), ("On", "on") }, _settings.data_cache ? "on" : "off",
+                    v => { _settings = _settings with { data_cache = v == "on" }; SaveSettings(); Refresh(); })),
+            SettingRow("Memory limit",
+                "Least recently used files are dropped to stay under it. A file whose table is bigger than the limit " +
+                "is read from disk every time. A loaded table is often several times bigger than the file.",
+                null, limit),
+            warning,
+        };
+    }
 
     private Control[] PlotRows()
     {

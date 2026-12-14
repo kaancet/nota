@@ -35,6 +35,7 @@ from typing import Any
 loggr = logging.getLogger("nota")
 
 import nota.nodes  # noqa: F401  -- register builtin nodes before serving
+from nota.nodes import sources
 from nota.core import Graph, create_node, import_function, load_user_imports, load_user_nodes, manifest
 import polars as pl
 
@@ -152,6 +153,19 @@ def _preview(params: dict) -> dict:
     return {**payload, **meta.get(node_id, {})}
 
 
+def _peek(fn):
+    """Column lists (dropdowns, chips) use a table the data cache already holds but never read a file whole
+    to fill it: on a miss the lazy scan reads only the header, as before the cache."""
+    def wrapped(params: dict):
+        was, sources.PEEK = sources.PEEK, True
+        try:
+            return fn(params)
+        finally:
+            sources.PEEK = was
+    return wrapped
+
+
+@_peek
 def _schema(params: dict) -> dict:
     node_id = params["node_id"]
     g = Graph.from_dict(params["graph"]).upto(node_id)
@@ -219,6 +233,7 @@ def _frame_sources(g: Graph, nid: str) -> list[str]:
     return [src for _, src in _frame_inputs(g, nid)]
 
 
+@_peek
 def _input_schema(params: dict) -> dict[str, dict[str, str]]:
     """{port: {column: dtype}} of the table(s) wired into a node (expression nodes: port "*" = the
     frame their consumer receives). Column order is the table's. {} when nothing is connected."""

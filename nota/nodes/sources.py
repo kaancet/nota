@@ -1,16 +1,23 @@
 """Source nodes -- get data in. All lazy (scan_*), so the pipeline stays a plan
 until a sink collects. Existence is checked up front for an immediate error instead
 of a confusing failure deep inside a later collect.
+
+File readers go through `_cached`: with Settings > General > Data cache on (the default), a file is read
+whole once per version and later runs, column lists and eager nodes use the table kept in memory.
 """
 
 import json
+import os
 import re
+import sys
+from collections import OrderedDict
 from pathlib import Path
-from typing import Literal
+from typing import Callable, Literal
 
 import polars as pl
 
 from nota.core.registry import node
+from nota.core.settings import setting_bool, setting_int
 
 
 def _require(path: str) -> str:
@@ -21,6 +28,93 @@ def _require(path: str) -> str:
 
 def _values(text: str) -> list[str]:
     return [v.strip() for v in (text or "").split(",") if v.strip()]
+
+
+# Source data cache (_misc/DATA-CACHE-PLAN.md, step A). Key = reader + resolved path + params + mtime + size, so an
+# edited file is read again. ponytail: whole tables in one process-wide LRU (no column pruning at read time);
+# Stop restarts the backend, which empties it.
+_CACHE: OrderedDict = OrderedDict()   # key -> (table, bytes)
+_TOO_BIG: dict = {}                   # key -> bytes, for file versions over the budget: they keep the lazy scan
+ENABLED = True                        # cli.py sets False: `nota run` reads each file once per run anyway
+PEEK = False                          # server.py sets True for column lists: use a kept table, never read one whole
+
+
+def _ram_bytes() -> int | None:
+    """Installed RAM; None if unknown."""
+    try:
+        if sys.platform == "win32":  # no stdlib call on Windows
+            import ctypes
+
+            class MemoryStatusEx(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong)] + [
+                    (f, ctypes.c_ulonglong) for f in ("total", "avail", "page", "avail_page", "virt", "avail_virt", "ext")]
+
+            m = MemoryStatusEx(dwLength=ctypes.sizeof(MemoryStatusEx))
+            return m.total if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)) else None
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def max_cache_mb() -> int:
+    """Highest memory limit: 80% of installed RAM in 256 MB steps (8 GB if unknown). Same rule as the Settings
+    slider (MainWindow.Settings.cs, MaxCacheMb)."""
+    ram = _ram_bytes()
+    return max(512, int(ram * 0.8) // 2**20 // 256 * 256) if ram else 8192
+
+
+def _budget() -> int:
+    hi = max_cache_mb()
+    return setting_int("data_cache_mb", min(6144, hi), 512, hi) * 2**20
+
+
+def _parquet_size(path: str) -> int | None:
+    """In-memory size from the file's metadata (uncompressed bytes x 1.15), known before reading. estimated_size()
+    overcounts list columns read in chunks (16.4 GB for a 4.3 GB table); this gave 4.4 GB."""
+    try:
+        import pyarrow.parquet as pq
+
+        md = pq.ParquetFile(path).metadata
+        rg = [md.row_group(i) for i in range(md.num_row_groups)]
+        return int(sum(g.column(j).total_uncompressed_size for g in rg for j in range(g.num_columns)) * 1.15)
+    except Exception:  # noqa: BLE001 -- unreadable metadata: measure the table after reading instead
+        return None
+
+
+def _cached(kind: str, path: str, params: dict, scan: Callable[[], pl.LazyFrame],
+            size: Callable[[], int | None] | None = None) -> pl.LazyFrame:
+    """`scan()` once per file version, then serve the table from memory. Plain `scan()` when the cache is off,
+    for globs, folders and tables over the budget."""
+    if not ENABLED or not setting_bool("data_cache", True):
+        _CACHE.clear()  # switched off: free the memory at the next read
+        _TOO_BIG.clear()
+        return scan()
+    if "*" in path or not Path(_require(path)).is_file():
+        return scan()
+    st = Path(path).stat()
+    key = (kind, str(Path(path).resolve()), repr(params), st.st_mtime_ns, st.st_size)
+    budget = _budget()
+    if key in _CACHE:
+        _CACHE.move_to_end(key)
+        df = _CACHE[key][0]
+    else:
+        if PEEK or _TOO_BIG.get(key, 0) > budget:
+            return scan()
+        nbytes = size() if size else None
+        if nbytes is not None and nbytes > budget:
+            _TOO_BIG[key] = nbytes
+            return scan()
+        df = scan().collect()
+        nbytes = nbytes if nbytes is not None else df.estimated_size()
+        if nbytes > budget:
+            _TOO_BIG[key] = nbytes
+            return df.lazy()  # read already: use it this once, don't keep it
+        for old in [k for k in _CACHE if k[:3] == key[:3]]:  # older versions of this file
+            del _CACHE[old]
+        _CACHE[key] = (df, nbytes)
+    while sum(n for _, n in _CACHE.values()) > budget:  # LRU; also applies a lowered limit
+        _CACHE.popitem(last=False)
+    return df.lazy()
 
 
 @node("source.sample", "Source")
@@ -79,33 +173,41 @@ def read_csv(
         "infer_schema_length": type_rows or None,  # None = all rows (polars' own 0 = everything is text)
         "glob": "*" in path,  # else a file named run[1].csv is taken for a pattern
     }
-    if encoding.startswith("utf8"):
-        return pl.scan_csv(_require(path), encoding=encoding, **kw)
-    return pl.read_csv(_require(path), encoding=encoding, **kw).lazy()  # scan_csv only knows utf8
+
+    def scan() -> pl.LazyFrame:
+        if encoding.startswith("utf8"):
+            return pl.scan_csv(_require(path), encoding=encoding, **kw)
+        return pl.read_csv(_require(path), encoding=encoding, **kw).lazy()  # scan_csv only knows utf8
+
+    return _cached("source.csv", path, {**kw, "encoding": encoding}, scan)
 
 
 @node("source.parquet", "Source")
 def read_parquet(path: str) -> pl.LazyFrame:
     """Scan a Parquet file lazily."""
-    return pl.scan_parquet(_require(path))
+    return _cached("source.parquet", path, {}, lambda: pl.scan_parquet(_require(path)), lambda: _parquet_size(path))
 
 
 @node("source.ndjson", "Source")
 def read_ndjson(path: str) -> pl.LazyFrame:
     """Scan a newline-delimited JSON file lazily. A file holding one JSON array of records works too."""
-    # types come from all rows: guessing from the first 100 silently cut a later 1.5 down to 1
-    if "*" not in path:
-        with open(_require(path), "rb") as f:
-            head = f.read(4096).removeprefix(b"\xef\xbb\xbf").lstrip()
-        if head.startswith(b"["):  # scan_ndjson panics on an array
-            return pl.read_json(path, infer_schema_length=None).lazy()
-    return pl.scan_ndjson(path, infer_schema_length=None)
+
+    def scan() -> pl.LazyFrame:
+        # types come from all rows: guessing from the first 100 silently cut a later 1.5 down to 1
+        if "*" not in path:
+            with open(_require(path), "rb") as f:
+                head = f.read(4096).removeprefix(b"\xef\xbb\xbf").lstrip()
+            if head.startswith(b"["):  # scan_ndjson panics on an array
+                return pl.read_json(path, infer_schema_length=None).lazy()
+        return pl.scan_ndjson(path, infer_schema_length=None)
+
+    return _cached("source.ndjson", path, {}, scan)
 
 
 @node("source.ipc", "Source")
 def read_ipc(path: str) -> pl.LazyFrame:
     """Scan an Arrow IPC / Feather file lazily."""
-    return pl.scan_ipc(_require(path))
+    return _cached("source.ipc", path, {}, lambda: pl.scan_ipc(_require(path)))
 
 
 @node("source.excel", "Source")
@@ -121,13 +223,18 @@ def read_excel(path: str, *, sheet_name: str = "", skip_rows: int = 0, null_valu
     null_values
         Comma-separated values that mean "missing", e.g. -, -999. Applies to every column.
     """
-    df = pl.read_excel(
-        _require(path),
-        sheet_name=sheet_name or None,
-        read_options={"header_row": skip_rows} if skip_rows else None,
-        infer_schema_length=None,  # all rows: a late "<0.1" in a number column was silently emptied
-    )
-    return _drop_values(df, _values(null_values)).lazy()
+
+    def scan() -> pl.LazyFrame:
+        df = pl.read_excel(
+            _require(path),
+            sheet_name=sheet_name or None,
+            read_options={"header_row": skip_rows} if skip_rows else None,
+            infer_schema_length=None,  # all rows: a late "<0.1" in a number column was silently emptied
+        )
+        return _drop_values(df, _values(null_values)).lazy()
+
+    params = {"sheet_name": sheet_name, "skip_rows": skip_rows, "null_values": null_values}
+    return _cached("source.excel", path, params, scan)
 
 
 def _drop_values(df: pl.DataFrame, values: list[str]) -> pl.DataFrame:
