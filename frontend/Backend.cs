@@ -41,7 +41,11 @@ public class Backend : IDisposable
         }
         catch { _errLog = null; /* logging is best-effort; never block startup */ }
 
-        _process.ErrorDataReceived += (_, e) => { if (e.Data != null) _errLog?.WriteLine(e.Data); };
+        _process.ErrorDataReceived += (_, e) =>
+        {
+            try { if (e.Data != null) _errLog?.WriteLine(e.Data); }
+            catch (ObjectDisposedException) { /* late stderr after Stop/Dispose: drop it, never crash the app */ }
+        };
         _process.BeginErrorReadLine();
     }
 
@@ -145,6 +149,14 @@ public class Backend : IDisposable
             throw new InvalidOperationException("backend closed the connection (no response)");
         using var doc = JsonDocument.Parse(line);
         return doc.RootElement.Clone();
+    }
+
+    // Stop: a running request can't be interrupted in Python (sync loop; polars ignores SIGINT), so kill it.
+    // The blocked ReadLine in Request then returns null and throws.
+    public void Kill()
+    {
+        try { _process.Kill(entireProcessTree: true); }
+        catch { /* already gone */ }
     }
 
     public void Dispose()

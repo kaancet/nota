@@ -51,7 +51,7 @@ public partial class MainWindow : Window
         node.Params["path"] = path;
         TextBox? field = NodeBox(node)?.GetLogicalDescendants().OfType<TextBox>().FirstOrDefault(t => t.Tag as string == "path");
         if (field is not null) field.Text = path;
-        if (_settings.replace_then_run) { RunAll(); return; }   // Settings > Input/Output > Workflow
+        if (_settings.replace_then_run) { _ = RunAll(); return; }   // Settings > Input/Output > Workflow
         SetStatus($"replaced {System.IO.Path.GetFileName(old)} → {System.IO.Path.GetFileName(path)} · press Run", StatusKind.Success);
     }
 
@@ -133,6 +133,6 @@ public partial class MainWindow : Window
 
         Border? box = NodeCanvas.Children.OfType<Border>().FirstOrDefault(b => ReferenceEquals(b.Tag, lastProfile));
         if (box is not null) SelectNode(box, additive: false);
-        RunToNode(lastProfile!);
+        _ = RunToNode(lastProfile!);
     }
 }

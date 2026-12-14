@@ -189,6 +189,7 @@ public partial class MainWindow : Window
         _selWires.Clear();
         _selBoxes.Clear();
         _results = new Dictionary<string, JsonElement>();
+        _runGen++;   // a run still in flight belongs to the old graph
         _chipViews.Clear();   // the old visuals are gone; new chip widgets re-register
         InfoArea.Content = new TextBlock { Text = "(click a node)", Foreground = ThemeSubtext };
         RefreshOutput();
