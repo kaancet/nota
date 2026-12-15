@@ -87,10 +87,8 @@
       "y": 60,
       "params": {
         "dimension": "time",
-        "by": "position",
         "start": "0",
-        "end": "59",
-        "nearest_if_no_match": false
+        "end": "59"
       },
       "collapsed": false
     },

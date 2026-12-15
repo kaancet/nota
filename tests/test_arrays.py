@@ -96,27 +96,20 @@ def test_list_column_cut_and_stop():
 
 
 @covers("array.select")
-def test_select_by_position_and_value():
-    da = _test_array()   # trial 3 x neuron 2 x time 4, time = 0, 0.033, 0.066, 0.1
+def test_select_by_index():
+    da = _test_array()   # trial 3 x neuron 2 x time 4
     assert select(da, dimension="neuron", start="1").dims == ("trial", "time")
-    assert select(da, dimension="time", start="1", end="2").sizes["time"] == 2   # end included
-    one = select(da, dimension="time", by="value", start="0.066")
-    assert "time" not in one.dims and float(one["time"]) == 0.066
-    assert select(da, dimension="time", by="value", start="0", end="0.07")["time"].values.tolist() == [0.0, 0.033, 0.066]
+    assert select(da, dimension="time", start="1", end="2")["time"].values.tolist() == [0.033, 0.066]   # end included
 
 
-def test_select_nearest_and_errors():
+def test_select_errors():
     da = _test_array()
-    with pytest.raises(ValueError, match="no time = 0.05; nearest is 0.066"):
-        select(da, dimension="time", by="value", start="0.05")
-    with pytest.warns(UserWarning, match="took the nearest, 0.066"):
-        assert float(select(da, dimension="time", by="value", start="0.05", nearest_if_no_match=True)["time"]) == 0.066
-    with pytest.raises(ValueError, match=r"time has 4 positions \(0–3\), not 4"):
+    with pytest.raises(ValueError, match=r"time has 4 entries \(index 0–3\), not 4"):
         select(da, dimension="time", start="4")
+    with pytest.raises(ValueError, match="index '0.5' is not a whole number"):
+        select(da, dimension="time", start="0.5")
     with pytest.raises(ValueError, match="end comes before start"):
         select(da, dimension="time", start="2", end="1")
-    with pytest.raises(ValueError, match="no time lies between 0.5 and 0.6"):
-        select(da, dimension="time", by="value", start="0.5", end="0.6")
     with pytest.raises(ValueError, match="no dimension named 'x'. Dimensions: trial, neuron, time"):
         select(da, dimension="x", start="0")
     with pytest.raises(ValueError, match="give start"):

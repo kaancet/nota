@@ -5,7 +5,6 @@ No `from __future__ import annotations` here: the registry reads `Literal[...]` 
 and the `xr.DataArray` annotations to make array ports.
 """
 
-import warnings
 from pathlib import Path
 from typing import Literal
 
@@ -360,19 +359,11 @@ def _parse(text: str, values: np.ndarray, what: str):
 
 
 @node("array.select", "Array")
-def select(
-    array: xr.DataArray,
-    *,
-    dimension: str,
-    by: Literal["position", "value"] = "position",
-    start: str = "",
-    end: str = "",
-    nearest_if_no_match: bool = False,
-) -> xr.DataArray:
-    """Pick one point or a range along one dimension, by position (0, 1, 2, ...) or by axis value (e.g. time
-    in seconds). One point removes that dimension (trial × neuron × time at time 0.5 -> trial × neuron); a
-    range keeps it with fewer entries. Both ends of a range are included. Labels on the other dimensions are
-    kept.
+def select(array: xr.DataArray, *, dimension: str, start: str = "", end: str = "") -> xr.DataArray:
+    """Pick one entry or a range of entries along one dimension, by index: 0 is the first entry, 1 the
+    second, and so on. One entry removes that dimension (trial × neuron × time at time index 15 -> trial ×
+    neuron); a range keeps it with fewer entries. Both ends of a range are included. Labels on the other
+    dimensions are kept. To pick entries by a label (e.g. only opto trials), use Filter (array).
 
     Parameters
     ----------
@@ -380,64 +371,39 @@ def select(
         The array to select from.
     dimension
         The dimension to select along, e.g. `time`. A name that is not a dimension stops and lists them.
-    by
-        `position`: start/end count entries 0, 1, 2, ... (the first is 0, the last is the length - 1); a
-        position outside stops with "time has 180 positions (0-179)". `value`: start/end are axis values,
-        typed like the axis (a number, true/false, a date or text).
     start
-        The point to pick, or where the range starts. Required.
+        The index to pick, or where the range starts. Required; a whole number from 0 to the length - 1 (an
+        index outside stops with "time has 180 entries (index 0-179), not 200").
     end
-        Where the range ends, included. Blank: pick only `start`. A range with nothing in it stops.
-    nearest_if_no_match
-        For one point by value: when no axis value equals `start`, take the nearest one (numbers and dates
-        only) and say which in the node's log. Off: stop with "no time = 0.5; nearest is 0.495". Ignored for
-        positions and ranges.
+        Where the range ends, included. Blank: pick only `start`. An end before start stops.
 
     Examples
     --------
-    - dimension `time`, by `value`, start `0`, end `0.5` -> the first half second of every trial.
-    - dimension `neuron`, by `position`, start `3` -> neuron 3 only; the neuron dimension disappears.
+    - dimension `time`, start `0`, end `59` -> the first 60 samples of every trial.
+    - dimension `neuron`, start `3` -> neuron 3 only; the neuron dimension disappears.
     """
     what = "Select (array)"
     d = _dim(array, dimension, what)
     if not start.strip():
         raise ValueError(f"{what}: give start (and end for a range)")
     n = array.sizes[d]
-    if by == "position":
-        def pos(t: str) -> int:
-            try:
-                i = int(t.strip())
-            except ValueError:
-                raise ValueError(f"{what}: position {t!r} is not a whole number") from None
-            if not 0 <= i < n:
-                raise ValueError(f"{what}: {d} has {n} positions (0–{n - 1}), not {i}")
-            return i
-        i = pos(start)
-        if not end.strip():
-            return array.isel({d: i})
-        j = pos(end)
-        if j < i:
-            raise ValueError(f"{what}: the range {i} to {j} is empty: end comes before start")
-        return array.isel({d: slice(i, j + 1)})
-    values = array[d].values
-    lo = _parse(start, values, what)
-    if end.strip():
-        hi = _parse(end, values, what)
-        idx = np.flatnonzero((values >= lo) & (values <= hi))
-        if not len(idx):
-            raise ValueError(f"{what}: no {d} lies between {start} and {end}")
-        return array.isel({d: idx})
-    hit = np.flatnonzero(values == lo)
-    if len(hit):
-        return array.isel({d: int(hit[0])})
-    if values.dtype.kind not in "iufM":
-        raise ValueError(f"{what}: no {d} = {start}. Values: {', '.join(map(str, values[:10]))}"
-                         + (", ..." if n > 10 else ""))
-    near = int(np.argmin(np.abs(values - lo)))
-    if not nearest_if_no_match:
-        raise ValueError(f"{what}: no {d} = {start}; nearest is {values[near]} (or turn on nearest_if_no_match)")
-    warnings.warn(f"no {d} = {start}: took the nearest, {values[near]}", stacklevel=2)
-    return array.isel({d: near})
+
+    def index(t: str) -> int:
+        try:
+            i = int(t.strip())
+        except ValueError:
+            raise ValueError(f"{what}: index {t!r} is not a whole number") from None
+        if not 0 <= i < n:
+            raise ValueError(f"{what}: {d} has {n} entries (index 0–{n - 1}), not {i}")
+        return i
+
+    i = index(start)
+    if not end.strip():
+        return array.isel({d: i})
+    j = index(end)
+    if j < i:
+        raise ValueError(f"{what}: the range {i} to {j} is empty: end comes before start")
+    return array.isel({d: slice(i, j + 1)})
 
 
 @node("array.filter", "Array")
