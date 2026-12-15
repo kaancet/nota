@@ -39,6 +39,7 @@ from nota.nodes import sources
 from nota.core import Graph, create_node, import_function, load_user_imports, load_user_nodes, manifest
 import polars as pl
 
+from nota.core.graph import inbound_of
 from nota.core.preview import frame_payload, preview, schema_of
 from nota.core.registry import REGISTRY
 
@@ -91,7 +92,7 @@ def _run_capture(graph: Graph) -> tuple[dict, dict, dict]:
             errors[nid] = {"error": f"missing required input {miss.name!r} ({miss.type})"}
             cache[nid] = None
             continue
-        inbound = {p: [cache[src] for src, _ in refs] for p, refs in n.inputs.items()}
+        inbound = inbound_of(n, cache)
         buf, t0 = io.StringIO(), time.perf_counter()
         with contextlib.redirect_stdout(buf), warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")

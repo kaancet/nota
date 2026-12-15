@@ -167,12 +167,16 @@ class Graph:
         return cls.from_dict(json.loads(s))
 
 
+def inbound_of(n: GNode, cache: dict[str, Any]) -> dict[str, list[Any]]:
+    """{port: [upstream values]} for `n`. The one place a wire is turned into a value: run(), composites and
+    server._run_capture all use it."""
+    return {port: [cache[src] for src, _ in refs] for port, refs in n.inputs.items()}
+
+
 def run(graph: Graph) -> dict[str, Any]:
     """Evaluate every node once in topological order. Returns node_id -> output value."""
     cache: dict[str, Any] = {}
     for nid in graph.topo():
         n = graph.nodes[nid]
-        spec = REGISTRY[n.kind]
-        inbound = {port: [cache[src] for (src, _) in refs] for port, refs in n.inputs.items()}
-        cache[nid] = spec.invoke(inbound, n.params)
+        cache[nid] = REGISTRY[n.kind].invoke(inbound_of(n, cache), n.params)
     return cache

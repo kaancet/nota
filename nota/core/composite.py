@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .graph import Graph
+from .graph import Graph, inbound_of
 from .registry import REGISTRY, ParamSpec, PortSpec, register
 
 loggr = logging.getLogger(__name__)
@@ -79,8 +79,7 @@ class CompositeSpec:
             if nid in cache:
                 continue
             n = g.nodes[nid]
-            inb = {port: [cache[src] for (src, _) in refs] for port, refs in n.inputs.items()}
-            cache[nid] = REGISTRY[n.kind].invoke(inb, n.params)
+            cache[nid] = REGISTRY[n.kind].invoke(inbound_of(n, cache), n.params)
 
         return cache[self.output_node]
 
