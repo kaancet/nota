@@ -72,3 +72,21 @@ def test_from_dict_copies_params(tmp_path):
     orig_n = spec.definition["subgraph"]["nodes"][1]["params"]["n"]
     run(_outer(2))
     assert spec.definition["subgraph"]["nodes"][1]["params"]["n"] == orig_n
+
+
+def test_composite_input_wired_into_an_inner_param(tmp_path):
+    # 1.9: grouping a node whose param is fed from outside makes that wire a composite input (scalar)
+    defn = {**_DEFN, "kind": "composite.top_k", "name": "Top k",
+            "inputs": [{"name": "frame", "type": "frame"}, {"name": "k", "type": "scalar"}],
+            "params": [], "promoted": [], "input_of": {"frame": "in", "k": "kin"},
+            "subgraph": {"nodes": [
+                {"id": "in", "kind": "io.input", "params": {}, "inputs": {}},
+                {"id": "kin", "kind": "io.input", "params": {}, "inputs": {}},
+                {"id": "h", "kind": "LazyFrame.head", "params": {"n": 99},
+                 "inputs": {"self": [["in", "out"]], "n": [["kin", "out"]]}},
+                {"id": "o", "kind": "io.output", "params": {}, "inputs": {"value": [["h", "out"]]}},
+            ]}}
+    create_node(defn, tmp_path)
+    g = Graph().add("src", "source.sample").add("k", "value.int", {"value": 2}).add("c", "composite.top_k")
+    g.connect("src", "c", "frame").connect("k", "c", "k")
+    assert run(g)["c"].collect().height == 2

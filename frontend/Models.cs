@@ -28,7 +28,8 @@ public record NodeType(
 
 // Identifies one specific port on one placed node. Stored on each port dot's Tag,
 // so a pointer event on a dot knows which node + port (and which side) it is.
-public record PortRef(NodeInstance Node, Port Port, bool IsInput);
+// IsParam: a param row's socket (protocol 1.9), Port.Name = the param name; a wire into it overrides the typed value
+public record PortRef(NodeInstance Node, Port Port, bool IsInput, bool IsParam = false);
 
 // A connection in the frontend graph: source node's out-port -> target node's in-port.
 // Mirrors the backend graph-doc edge; SourceOut/TargetIn are the real Port.Name values.

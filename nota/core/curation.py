@@ -71,6 +71,10 @@ COMMON: dict[str, tuple[str, str]] = {
     # (filter/select/with_columns/...) are advanced and replaced by the simple.* nodes below
     "LazyFrame.head": ("Transform", "Head"),
     # Basics: simple.* nodes, one self-contained step each (text/dropdown params, no expression wiring)
+    "value.float": ("Basics", "Number"),
+    "value.int": ("Basics", "Integer"),
+    "value.text": ("Basics", "Text"),
+    "value.bool": ("Basics", "True/False"),
     "simple.filter": ("Basics", "Filter rows"),
     "simple.filter_expression": ("Basics", "Filter (expression)"),
     "simple.sort": ("Basics", "Sort rows"),

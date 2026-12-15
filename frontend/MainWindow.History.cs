@@ -21,7 +21,9 @@ public partial class MainWindow : Window
     private string? _preDrag;                       // graph state captured at drag start (node/box move)
 
     // the on-disk SavedGraph (nodes + positions + edges + boxes). Shared by OnSave and the history stack.
-    private SavedGraph BuildSavedGraph() => new(1,
+    // .nota format: 2 = wires into params (protocol 1.9). A newer file loads with a warning.
+    private const int SaveVersion = 2;
+    private SavedGraph BuildSavedGraph() => new(SaveVersion,
         _nodes.Select(n => new SavedNode(n.Id, n.Type.Kind, n.X, n.Y, n.Params, n.Collapsed)).ToList(),
         _edges.Select(ed => new SavedEdge(ed.SourceId, ed.SourceOut, ed.TargetId, ed.TargetIn)).ToList(),
         NodeCanvas.Children.OfType<Border>().Where(b => b.Tag is GroupBox or TextNote)

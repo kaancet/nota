@@ -88,3 +88,40 @@ def test_json_round_trip():
     g.connect("src", "pv", "frame")
     reloaded = Graph.from_json(g.to_json())
     assert run(reloaded)["pv"]["rows"] == run(g)["pv"]["rows"]
+
+
+# ---- wired params (protocol 1.9): a wire into a param overrides its typed value ----
+
+def _wired(op_value=None):
+    g = Graph().add("src", "test.source").add("f", "simple.filter", {"column": "v", "operator": ">", "value": "2"})
+    g.connect("src", "f", "frame")
+    if op_value is not None:
+        g.add("t", "value.text", {"value": op_value}).connect("t", "f", "operator")
+    return g
+
+
+def test_wired_param_overrides_and_unwiring_restores():
+    g = _wired("<")
+    assert run(g)["f"].collect()["v"].to_list() == [1]
+    assert g.nodes["f"].params["operator"] == ">"        # the typed value is kept while wired
+    g.disconnect("t", "f", "operator")
+    assert run(g)["f"].collect()["v"].to_list() == [3]   # unwired: back to the typed value
+
+
+def test_wired_param_outside_dropdown_fails_at_run():
+    with pytest.raises(ValueError, match="'operator': 'bigger' is not one of"):
+        run(_wired("bigger"))
+
+
+def test_frame_into_param_refused_on_connect_and_at_run():
+    g = _wired()
+    with pytest.raises(ValueError, match="takes a value, not a frame"):
+        g.connect("src", "f", "value")
+    g.nodes["f"].inputs["value"] = [("src", "out")]       # a hand-edited doc gets past connect
+    with pytest.raises(ValueError, match="'value' takes a value, got a LazyFrame"):
+        run(g)
+
+
+def test_connect_names_port_or_param():
+    with pytest.raises(ValueError, match="no port or param 'nope'"):
+        _wired().add("t", "value.text").connect("t", "f", "nope")

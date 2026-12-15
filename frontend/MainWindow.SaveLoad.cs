@@ -172,7 +172,9 @@ public partial class MainWindow : Window
                 _boxColorIdx = Math.Max(_boxColorIdx, sb.colorIdx + 1);
             }
         }
-        if (skipped == 0) SetStatus($"loaded · {_nodes.Count} nodes", StatusKind.Success);
+        if (doc.version > SaveVersion)
+            SetStatus($"loaded · {_nodes.Count} nodes · made with a newer nota: parts may be missing", StatusKind.Warning);
+        else if (skipped == 0) SetStatus($"loaded · {_nodes.Count} nodes", StatusKind.Success);
         else SetStatus($"loaded · {_nodes.Count} nodes ({skipped} unknown skipped)", StatusKind.Warning);
         return true;
     }

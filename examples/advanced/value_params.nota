@@ -1,0 +1,79 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "src",
+      "kind": "source.csv",
+      "x": 80,
+      "y": 80,
+      "params": {
+        "path": "examples/advanced/example.csv",
+        "separator": ",",
+        "has_header": true
+      },
+      "collapsed": false
+    },
+    {
+      "id": "cut",
+      "kind": "value.float",
+      "x": 80,
+      "y": 320,
+      "params": {
+        "value": 0.5
+      },
+      "collapsed": false
+    },
+    {
+      "id": "hi",
+      "kind": "simple.filter",
+      "x": 420,
+      "y": 60,
+      "params": {
+        "column": "value",
+        "operator": ">",
+        "value": "0",
+        "keep_missing": false
+      },
+      "collapsed": false
+    },
+    {
+      "id": "lo",
+      "kind": "simple.filter",
+      "x": 420,
+      "y": 300,
+      "params": {
+        "column": "value",
+        "operator": "<=",
+        "value": "0",
+        "keep_missing": false
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "src",
+      "sourceOut": "out",
+      "targetId": "hi",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "src",
+      "sourceOut": "out",
+      "targetId": "lo",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "cut",
+      "sourceOut": "out",
+      "targetId": "hi",
+      "targetIn": "value"
+    },
+    {
+      "sourceId": "cut",
+      "sourceOut": "out",
+      "targetId": "lo",
+      "targetIn": "value"
+    }
+  ]
+}

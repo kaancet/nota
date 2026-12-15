@@ -43,12 +43,13 @@ class Graph:
                 raise ValueError(f"no node {nid!r} in graph")
         spec = REGISTRY.get(self.nodes[dst].kind)
         ports = {p.name: p for p in spec.inputs} if spec else {}
+        params = {p.name for p in spec.params} - set(ports) if spec else set()  # a wire may also feed a param
         if port is None:
             if len(ports) != 1:
                 raise ValueError(f"{dst!r} has ports {list(ports)}; name one")
             port = next(iter(ports))
-        elif ports and port not in ports:
-            raise ValueError(f"{dst!r} ({self.nodes[dst].kind}) has no port {port!r}; options: {list(ports)}")
+        elif ports and port not in ports and port not in params:
+            raise ValueError(f"{dst!r} ({self.nodes[dst].kind}) has no port or param {port!r}; ports: {list(ports)}")
 
         # type check: block a clear mismatch (e.g. Expr wired into a frame port).
         # "scalar" is our fuzzy fallback -> stay permissive, only block strict!=strict.
@@ -59,9 +60,11 @@ class Graph:
             a, b = src_out.type, ports[port].type
             if a in strict and b in strict and a != b:
                 raise ValueError(f"type mismatch: {src}.{out} is {a}, but {dst!r} port {port!r} wants {b}")
+        if port in params and src_out and src_out.type in strict:
+            raise ValueError(f"param {port!r} of {dst!r} takes a value, not a {src_out.type} ({src}.{out})")
 
         refs = self.nodes[dst].inputs
-        if ports and ports[port].variadic:
+        if port in ports and ports[port].variadic:
             refs.setdefault(port, []).append((src, out))
         else:
             refs[port] = [(src, out)]  # single input: newest wire wins
@@ -183,13 +186,32 @@ def evaluate(graph: Graph, n: GNode, cache: dict[str, Any]) -> Any:
     """Run one node on its upstream values. The one place a wire becomes a value and an output is checked:
     run(), composites and server._run_capture all use it."""
     spec = REGISTRY[n.kind]
-    inbound = {port: [port_value(graph, cache, src, out) for src, out in refs] for port, refs in n.inputs.items()}
-    v = spec.invoke(inbound, n.params)
+    ports = {p.name for p in spec.inputs}
+    wired = {p.name: p for p in spec.params if p.name not in ports}  # a wire into a param overrides its value
+    inbound, params = {}, dict(n.params)  # n.params keeps the typed value: unwiring restores it
+    for name, refs in n.inputs.items():
+        vals = [port_value(graph, cache, src, out) for src, out in refs]
+        if name in wired and vals:
+            params[name] = _param_value(wired[name], vals[0])
+        else:
+            inbound[name] = vals
+    v = spec.invoke(inbound, params)
     if len(spec.outputs) > 1:
         got = list(v) if isinstance(v, dict) else []
         for p in spec.outputs:
             if p.name not in got:
                 raise ValueError(f"{n.kind} returned no {p.name!r} output (got: {', '.join(map(str, got)) or type(v).__name__})")
+    return v
+
+
+def _param_value(p, v: Any) -> Any:
+    """A wired param value: a plain value, and one of the dropdown's options if it has them (checked only here,
+    at run time: a wire can't know its value in advance)."""
+    if type(v).__module__.startswith("polars"):  # LazyFrame, DataFrame, Series, Expr
+        raise ValueError(f"param {p.name!r} takes a value, got a {type(v).__name__}")
+    choices = getattr(p, "choices", None)
+    if choices and v not in choices:
+        raise ValueError(f"param {p.name!r}: {v!r} is not one of {choices}")
     return v
 
 

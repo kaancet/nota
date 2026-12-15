@@ -290,11 +290,39 @@ public partial class MainWindow : Window
     {
         // skip params that are ALSO input ports (the "port-or-literal" ones) -> no double UI
         var portNames = node.Type.Inputs.Select(i => i.Name).ToHashSet();
+        bool wirable = !node.Type.Kind.StartsWith("source.") && !node.Type.Kind.StartsWith("value.");   // values start there
         var panel = new StackPanel { Spacing = 3, Margin = new Thickness(10, 4, 10, 2) };
         foreach (ParamSpec p in node.Type.Params)
             if (!portNames.Contains(p.Name))
-                panel.Children.Add(ParamRow(node, p, refreshLayout));
+                panel.Children.Add(wirable ? ParamSocket(node, p, ParamRow(node, p, refreshLayout)) : ParamRow(node, p, refreshLayout));
         return panel.Children.Count == 0 ? null : panel;
+    }
+
+    // a param row with a socket on the node's left edge (protocol 1.9): a wire into it overrides the typed value.
+    // cell children: [editor, wired label, dot] -- ShowParamWired swaps the first two.
+    private Control ParamSocket(NodeInstance node, ParamSpec p, Control editor)
+    {
+        Shape dot = PortDot(node, new Port(p.Name, "scalar", Variadic: false, Optional: true, Doc: p.Doc), isInput: true, isParam: true);
+        dot.HorizontalAlignment = HorizontalAlignment.Left;
+        // label above the field (code, kvlist, metrics): on the label's line; else centred like the row's label.
+        // x = the panel's 10 px margin + half the dot: on the node's left edge
+        bool labelOnTop = p.Widget is "code" or "kvlist" or "metrics" or "metrics_where";
+        dot.VerticalAlignment = labelOnTop ? VerticalAlignment.Top : VerticalAlignment.Center;
+        dot.Margin = new Thickness(-14, labelOnTop ? 3 : 0, 0, 0);
+        var wired = new TextBlock
+        {
+            FontSize = 11,
+            Foreground = ThemeSubtext,
+            IsVisible = false,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MinHeight = 22,
+        };
+        var cell = new Grid();
+        cell.Children.Add(editor);
+        cell.Children.Add(wired);
+        cell.Children.Add(dot);
+        return cell;
     }
 
     private Control ParamRow(NodeInstance node, ParamSpec p, Action? refreshLayout = null)
@@ -811,33 +839,39 @@ public partial class MainWindow : Window
         "frame" => Brush("#26A69A"),   // teal
         "expr" => Brush("#AB47BC"),    // purple
         "series" => Brush("#FFB300"),  // amber
-        "scalar" => Brush("#EF5350"),  // red
+        "scalar" => Brush("#DB6060"),  // soft red
         "figure" => Brush("#42A5F5"), // blue
         _ => Brush("#90A4AE"),         // any / unknown = grey
     };
 
     // one port: a small dot + its name. Input = dot then name (left); output = name then dot (right).
     // The name label is added to `collapsibles` so a collapsed node can hide it while the dot stays.
-    private Control PortRow(NodeInstance node, Port port, bool isInput, List<Control>? collapsibles = null)
+    // a port's dot: required = circle, optional = square; color = the data type it carries
+    private Shape PortDot(NodeInstance node, Port port, bool isInput, bool isParam = false)
     {
-        // define the port dot shape
-        // required port = circle, optional port = square; color = the data type it carries
-        Shape dot = port.Optional ? new Rectangle() : new Ellipse();
-        dot.Width = 10;
-        dot.Height = 10;
-        dot.Fill = TypeColor(port.Type);
-        dot.Stroke = Brush("#1E1E1E");     // thin dark edge normally
-        dot.StrokeThickness = 1;
+        Shape dot = port.Optional && !isParam ? new Rectangle() : new Ellipse();
+        dot.Width = dot.Height = isParam ? 8 : 10;
+        dot.Fill = isParam ? ThemeNodeBg : TypeColor(port.Type);   // a param socket is a quiet hollow ring
+        SetPortHover(dot, false, isParam);                         // resting edge
         dot.VerticalAlignment = VerticalAlignment.Center;
         // poke halfway past the box edge: input dot leftwards, output dot rightwards
         dot.Margin = isInput ? new Thickness(-5, 0, 0, 0) : new Thickness(0, 0, -5, 0);
-        
-        dot.Tag = new PortRef(node, port, isInput);   // the dot knows which port it is
+
+        dot.Tag = new PortRef(node, port, isInput, isParam);   // the dot knows which port it is
         dot.PointerPressed += OnPortPressed;          // pressing a dot starts a wire, NOT a node drag
         dot.PointerMoved += OnPortMoved;              // while wiring: move the rubber-band
         dot.PointerReleased += OnPortReleased;        // release: try to complete the wire
         dot.PointerEntered += OnPortEnter;            // hover highlight
         dot.PointerExited += OnPortExit;
+        ToolTip.SetTip(dot, DocTip(port.Doc, port.Name));   // hover a port dot -> its blurb (#4)
+        return dot;
+    }
+
+    private Control PortRow(NodeInstance node, Port port, bool isInput, List<Control>? collapsibles = null)
+    {
+        // define the port dot shape
+        // required port = circle, optional port = square; color = the data type it carries
+        Shape dot = PortDot(node, port, isInput);
         var name = new TextBlock
         {
             Text = PortLabel(port),
@@ -845,7 +879,6 @@ public partial class MainWindow : Window
             FontSize = 11,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        ToolTip.SetTip(dot, DocTip(port.Doc, port.Name));   // hover a port dot -> its blurb (#4)
         collapsibles?.Add(name);                            // hidden when the node collapses (#6)
 
         // display-only label: show the receiver ("self") by its type, keep other names as-is.
@@ -885,7 +918,7 @@ public partial class MainWindow : Window
             ("frame",  "#26A69A", "Frame (DataFrame / LazyFrame)"),
             ("expr",   "#AB47BC", "Expression"),
             ("series", "#FFB300", "Series"),
-            ("scalar", "#EF5350", "Scalar"),
+            ("scalar", "#DB6060", "Scalar"),
             ("figure", "#42A5F5", "Figure (plot overlay)"),
             ("any",    "#90A4AE", "Any / Unknown"),
         };

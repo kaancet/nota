@@ -62,7 +62,7 @@ public partial class MainWindow : Window
         var drafts = new List<InputDraft>();
         int k = 0;
         foreach (NodeInstance n in sel)
-            foreach (Port p in n.Type.Inputs)
+            foreach (Port p in n.Type.Inputs.Concat(ParamPorts(n)))   // a wire from outside into a param is an input too
             {
                 List<Edge> srcs = _edges.Where(x => x.TargetId == n.Id && x.TargetIn == p.Name).ToList();
                 List<Edge> ext = srcs.Where(x => !S.Contains(x.SourceId)).ToList();
@@ -170,6 +170,11 @@ public partial class MainWindow : Window
 
     // one auto-detected composite input, before the user names it
     private sealed record InputDraft(string InId, string TargetId, string TargetIn, string Type, string DefaultName);
+
+    // a node's param sockets as optional scalar ports (a param that is also a port has none)
+    private static IEnumerable<Port> ParamPorts(NodeInstance n) =>
+        n.Type.Params.Where(p => n.Type.Inputs.All(i => i.Name != p.Name))
+            .Select(p => new Port(p.Name, "scalar", Variadic: false, Optional: true, Doc: p.Doc));
 
     // one promotable inner param (a widget on a selected node that could become a composite param)
     private sealed record ParamDraft(string NodeId, string NodeLabel, string Param, string Type, object? Current);

@@ -520,6 +520,7 @@ public partial class MainWindow : Window
         _edges.RemoveAll(edge => edge.SourceId == src.Node.Id && edge.SourceOut == src.Port.Name
                               && edge.TargetId == tgt.Node.Id && edge.TargetIn == tgt.Port.Name);
         _selWires.Remove(w);
+        if (tgt.IsParam) ShowParamWired(w.To, null);
         RefreshChipsAfterWire(tgt.Node.Id);
     }
 

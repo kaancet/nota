@@ -16,6 +16,8 @@ Methods:
   schema       {graph, node_id, out?}   -> {col: dtype}  (no full run; default: the primary port)
   columns      {graph, node_id}         -> [str]  column names relevant to that node (per wired source port)
   validate     {graph}                  -> {ok, issues}  (cycles / missing ports / bad kinds)
+
+Graph doc `inputs` keys name a port, or (1.9) a param: the wired value overrides the typed one for the run.
 """
 
 from __future__ import annotations
@@ -52,7 +54,7 @@ _ERRORS = (Exception, pl.exceptions.PanicException)
 # Bump on any change to the message shapes (see PROTOCOL.md):
 #   minor -> additive/backward-compatible (new optional field or method)
 #   major -> breaking (renamed/removed field, changed meaning)
-PROTOCOL_VERSION = "1.8"
+PROTOCOL_VERSION = "1.9"
 
 
 def _missing_input(spec, n) -> Any:

@@ -247,3 +247,18 @@ def test_upstream_failure_propagation():
     assert "upstream" in result["h"]["error"]
     assert "upstream" in result["pv"]["error"]
     assert "type" not in result["pv"]  # no fake success payload
+
+
+@node("test.need_n", "Test")
+def _need_n(frame: pl.LazyFrame, n: int) -> pl.LazyFrame:
+    return frame.head(n)
+
+
+def test_required_param_fed_by_a_wire_runs_and_validates():
+    # 1.9: graph doc `inputs` may name a param; a wired required param needs no typed value
+    g = Graph().add("src", "test.source").add("n", "value.int", {"value": 1}).add("h", "test.need_n")
+    g.connect("src", "h", "frame").connect("n", "h", "n")
+    doc = g.to_dict()
+    assert handle({"id": 1, "method": "validate", "params": {"graph": doc}})["result"]["ok"]
+    r = handle({"id": 2, "method": "run_graph", "params": {"graph": doc}})["result"]
+    assert r["h"]["shape"] == [1, 2] and r["n"]["value"] == 1

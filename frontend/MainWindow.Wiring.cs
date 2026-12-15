@@ -86,8 +86,8 @@ public partial class MainWindow : Window
                 AddWire(_wireSourceDot!, targetDot);
             }
             else
-                SetStatus(ReferenceEquals(_wireSource.Node, target.Node)
-                    ? "can't connect a node to itself"
+                SetStatus(ReferenceEquals(_wireSource.Node, target.Node) ? "can't connect a node to itself"
+                    : target.IsParam ? $"can't connect: '{target.Port.Name}' takes a value, not a {_wireSource.Port.Type}"
                     : $"can't connect: {_wireSource.Port.Type} → '{target.Port.Name}' wants {target.Port.Type}", StatusKind.Warning);
         }
 
@@ -129,6 +129,7 @@ public partial class MainWindow : Window
             FromOffset = LocalOffset(fromDot),
             ToOffset = LocalOffset(toDot),
         });
+        if (tgt.IsParam) ShowParamWired(toDot, src);
         RefreshChipsAfterWire(tgt.Node.Id);   // column chips pick up (or lose) their table right away
     }
 
@@ -213,8 +214,24 @@ public partial class MainWindow : Window
     }
 
     // center of a port dot, in canvas coordinates (the wire's endpoint)
-    private Point DotCenter(Shape dot) =>
-        dot.TranslatePoint(new Point(dot.Bounds.Width / 2, dot.Bounds.Height / 2), NodeCanvas) ?? default;
+    private Point DotCenter(Shape dot) => dot.IsEffectivelyVisible
+        ? dot.TranslatePoint(new Point(dot.Bounds.Width / 2, dot.Bounds.Height / 2), NodeCanvas) ?? default
+        : ((PortRef)dot.Tag!).Node is var n ? new Point(n.X, n.Y + 13) : default;   // hidden param socket (collapsed node): left edge by the title
+
+    // a wired param hides its editor and shows "name ← source"; unwired (src null) the editor is back with its kept value
+    private void ShowParamWired(Shape dot, PortRef? src)
+    {
+        if (dot.Parent is not Grid { Children.Count: 3 } cell || cell.Children[1] is not TextBlock label) return;
+        var tgt = (PortRef)dot.Tag!;
+        cell.Children[0].IsVisible = src is null;
+        label.IsVisible = src is not null;
+        if (src is not null)
+            label.Text = $"{tgt.Port.Name} ← {src.Node.Type.Label}" + (src.Port.Name == "out" ? "" : $" · {src.Port.Name}");
+        if (NodeBox(tgt.Node) is not Border box) return;
+        NodeCanvas.UpdateLayout();   // the row changed height: dots below it moved
+        RecomputeOffsets(box);
+        UpdateWires();
+    }
 
     // the input dot under a canvas point, if any
     private Shape? FindInputDotAt(Point p)
@@ -231,6 +248,7 @@ public partial class MainWindow : Window
         if (ReferenceEquals(source.Node, target.Node)) return false;   // no wiring a node to itself
         var strict = new HashSet<string> { "expr", "frame", "series" };
         string a = source.Port.Type, b = target.Port.Type;
+        if (target.IsParam) return !strict.Contains(a);   // a param takes a plain value (or any), never a table/expression
         return !(strict.Contains(a) && strict.Contains(b) && a != b);
     }
 
@@ -241,9 +259,13 @@ public partial class MainWindow : Window
         dot.StrokeThickness = thickness;
     }
 
-    // plain hover (white) / restore (thin dark)
-    private static void SetPortHover(Shape dot, bool on) =>
-        SetPortEdge(dot, on ? ThemeAccent : Brush("#1E1E1E"), on ? 3 : 1);
+    // plain hover (accent) / restore: thin dark edge, or a param socket's grey ring
+    private static void SetPortHover(Shape dot, bool on, bool? isParam = null)
+    {
+        if (on) { SetPortEdge(dot, ThemeAccent, 3); return; }
+        if (isParam ?? dot.Tag is PortRef { IsParam: true }) SetPortEdge(dot, ThemeSubtext, 1.5);
+        else SetPortEdge(dot, Brush("#1E1E1E"), 1);
+    }
 
     private void OnPortEnter(object? sender, PointerEventArgs e)
     {
