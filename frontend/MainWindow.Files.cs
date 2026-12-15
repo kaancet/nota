@@ -88,6 +88,7 @@ public partial class MainWindow : Window
         foreach (PlotWindow w in _plotWindows.Values.ToList()) w.Close();
         _undo.Clear(); _redo.Clear(); _colTypes.Clear();
         ClearGraph();
+        SetGroups(null);
         _nextId = 0; _boxColorIdx = 0;
         _zoom.ScaleX = _zoom.ScaleY = 1;
         _pan.X = _pan.Y = 0;
@@ -105,7 +106,11 @@ public partial class MainWindow : Window
             _cleanState = SerializeGraph();
             Remember(path);
         }
-        catch (Exception ex) { SetStatus($"load error: {ex.Message}", StatusKind.Error); }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);   // full stack trace: terminal, or ~/.nota/logs/app-launch.log via Nota.app
+            SetStatus($"load error: {ex.Message}", StatusKind.Error);
+        }
     }
 
     // --- recent files: ~/.nota/recent.json ---

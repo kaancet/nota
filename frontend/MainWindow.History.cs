@@ -21,8 +21,8 @@ public partial class MainWindow : Window
     private string? _preDrag;                       // graph state captured at drag start (node/box move)
 
     // the on-disk SavedGraph (nodes + positions + edges + boxes). Shared by OnSave and the history stack.
-    // .nota format: 2 = wires into params (protocol 1.9). A newer file loads with a warning.
-    private const int SaveVersion = 2;
+    // .nota format: 2 = wires into params (protocol 1.9); 3 = embedded groups (protocol 2.0). A newer file loads with a warning.
+    private const int SaveVersion = 3;
     private SavedGraph BuildSavedGraph() => new(SaveVersion,
         _nodes.Select(n => new SavedNode(n.Id, n.Type.Kind, n.X, n.Y, n.Params, n.Collapsed)).ToList(),
         _edges.Select(ed => new SavedEdge(ed.SourceId, ed.SourceOut, ed.TargetId, ed.TargetIn)).ToList(),
@@ -33,7 +33,8 @@ public partial class MainWindow : Window
                     return new SavedBox(Canvas.GetLeft(b), Canvas.GetTop(b), b.Width, b.Height, tn.Text.Text ?? "", 0, "text");
                 var gb = (GroupBox)b.Tag!;
                 return new SavedBox(Canvas.GetLeft(b), Canvas.GetTop(b), b.Width, b.Height, gb.Name.Text ?? "", gb.ColorIdx);
-            }).ToList());
+            }).ToList(),
+        _groups.Count > 0 ? new Dictionary<string, JsonElement>(_groups) : null);
 
     private string SerializeGraph() => JsonSerializer.Serialize(BuildSavedGraph(), SaveOpts);
 
@@ -96,7 +97,9 @@ public partial class MainWindow : Window
     // an app-scoped clipboard format carrying our JSON (same DataFormat/DataTransfer API as the palette DnD)
     private static readonly DataFormat<string> ClipFormat = DataFormat.CreateStringApplicationFormat("nota.clip");
 
-    private sealed record ClipDoc(int nota_clip, List<SavedNode> nodes, List<SavedEdge> edges);
+    // groups: the definitions of copied group nodes, so a paste into another file brings them along
+    private sealed record ClipDoc(int nota_clip, List<SavedNode> nodes, List<SavedEdge> edges,
+                                  Dictionary<string, JsonElement>? groups = null);
 
     private async void OnCopy(object? sender, EventArgs e)
     {
@@ -107,8 +110,9 @@ public partial class MainWindow : Window
             .Select(n => new SavedNode(n.Id, n.Type.Kind, n.X, n.Y, n.Params, n.Collapsed)).ToList();
         var edges = _edges.Where(ed => ids.Contains(ed.SourceId) && ids.Contains(ed.TargetId))
             .Select(ed => new SavedEdge(ed.SourceId, ed.SourceOut, ed.TargetId, ed.TargetIn)).ToList();
+        var groups = _groups.Where(g => nodes.Any(n => n.kind == g.Key)).ToDictionary(g => g.Key, g => g.Value);
         var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(ClipFormat, JsonSerializer.Serialize(new ClipDoc(1, nodes, edges))));
+        data.Add(DataTransferItem.Create(ClipFormat, JsonSerializer.Serialize(new ClipDoc(1, nodes, edges, groups))));
         await top.Clipboard.SetDataAsync(data);
         SetStatus($"copied {nodes.Count} node(s)", StatusKind.Success);
     }
@@ -126,6 +130,8 @@ public partial class MainWindow : Window
         if (clip is null || clip.nota_clip != 1 || clip.nodes.Count == 0) return;
 
         Snapshot();
+        foreach ((string kind, JsonElement def) in clip.groups ?? new())
+            if (!_groups.ContainsKey(kind)) AddGroup(kind, def);   // the file's own copy wins (D6)
         var map = new Dictionary<string, NodeInstance>();    // old id -> new instance
         foreach (SavedNode sn in clip.nodes)
         {

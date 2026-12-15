@@ -33,8 +33,9 @@ public partial class MainWindow : Window
     private sealed record SavedEdge(string sourceId, string sourceOut, string targetId, string targetIn);
     private sealed record SavedBox(double x, double y, double w, double h, string name, int colorIdx, string type = "group");
     // boxes is optional (added later) -> pre-box .nota files deserialize it to null
+    // groups (version 3): kind -> group definition (.nota graph + interface, PROTOCOL.md Shape 1b)
     private sealed record SavedGraph(int version, List<SavedNode> nodes, List<SavedEdge> edges,
-                                     List<SavedBox>? boxes = null);
+                                     List<SavedBox>? boxes = null, Dictionary<string, JsonElement>? groups = null);
 
     private static readonly FilePickerFileType NotaFile = new("nota graph") { Patterns = new[] { "*.nota" } };
     private static readonly JsonSerializerOptions SaveOpts = new() { WriteIndented = true };
@@ -139,6 +140,7 @@ public partial class MainWindow : Window
 
         if (!_restoring) { _undo.Clear(); _redo.Clear(); _colTypes.Clear(); }   // a fresh user load starts a new history
         ClearGraph();
+        SetGroups(doc.groups);   // before the nodes: their types come from the definitions
         var byId = new Dictionary<string, NodeInstance>();
         int skipped = 0;
         foreach (SavedNode sn in doc.nodes)

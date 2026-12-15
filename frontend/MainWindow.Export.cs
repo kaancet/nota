@@ -119,7 +119,8 @@ public partial class MainWindow : Window
                                : new { path, decimal_comma = DecimalSep == "," };
             var nodes = target.Graph.GetProperty("nodes").EnumerateArray().Cast<object>().ToList();
             nodes.Add(new { id = "__export", kind, @params = prm, inputs = new { frame = new[] { new[] { target.Id, target.Out } } } });
-            JsonElement? r = BackendRequest("preview", new { graph = new { nodes }, node_id = "__export" });
+            JsonElement? groups = target.Graph.TryGetProperty("groups", out JsonElement g) ? g : null;
+            JsonElement? r = BackendRequest("preview", new { graph = new { nodes, groups }, node_id = "__export" });
             if (r is null) return;
             if (ExportError(r.Value) is { } error) SetStatus($"save error: {error}", StatusKind.Error);
             else SetStatus($"saved → {file.Name}", StatusKind.Success);
