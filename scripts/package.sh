@@ -29,7 +29,7 @@ mkdir -p "$MAC" "$APP/Contents/Resources"
 cp -R build/frontend/. "$MAC/"
 cp -R build/backend/nota-server "$RES/backend"
 mkdir "$RES/examples"
-rsync -a --exclude '*.parquet' examples/ "$RES/examples/"
+rsync -a examples/ "$RES/examples/"
 
 # icon: logo.png -> Nota.icns (same recipe as make_app.sh)
 ICONSET="$(mktemp -d)/Nota.iconset"
