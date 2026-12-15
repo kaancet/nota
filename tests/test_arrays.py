@@ -6,8 +6,8 @@ import pytest
 import xarray as xr
 from helpers import _test_array, covers
 
-from nota.nodes.arrays import (from_list_column, from_frame, read_netcdf, read_numpy, to_frame, write_netcdf,
-                               write_numpy)
+from nota.nodes.arrays import (filter_array, from_frame, from_list_column, read_netcdf, read_numpy, select,
+                               summarize_array, to_frame, write_netcdf, write_numpy)
 
 
 @covers("source.numpy")
@@ -93,3 +93,72 @@ def test_list_column_cut_and_stop():
         from_list_column(t, column="trace", uneven="stop with an error")
     with pytest.raises(ValueError, match="not a list column"):
         from_list_column(pl.LazyFrame({"x": [1]}), column="x")
+
+
+@covers("array.select")
+def test_select_by_position_and_value():
+    da = _test_array()   # trial 3 x neuron 2 x time 4, time = 0, 0.033, 0.066, 0.1
+    assert select(da, dimension="neuron", start="1").dims == ("trial", "time")
+    assert select(da, dimension="time", start="1", end="2").sizes["time"] == 2   # end included
+    one = select(da, dimension="time", by="value", start="0.066")
+    assert "time" not in one.dims and float(one["time"]) == 0.066
+    assert select(da, dimension="time", by="value", start="0", end="0.07")["time"].values.tolist() == [0.0, 0.033, 0.066]
+
+
+def test_select_nearest_and_errors():
+    da = _test_array()
+    with pytest.raises(ValueError, match="no time = 0.05; nearest is 0.066"):
+        select(da, dimension="time", by="value", start="0.05")
+    with pytest.warns(UserWarning, match="took the nearest, 0.066"):
+        assert float(select(da, dimension="time", by="value", start="0.05", nearest_if_no_match=True)["time"]) == 0.066
+    with pytest.raises(ValueError, match=r"time has 4 positions \(0–3\), not 4"):
+        select(da, dimension="time", start="4")
+    with pytest.raises(ValueError, match="end comes before start"):
+        select(da, dimension="time", start="2", end="1")
+    with pytest.raises(ValueError, match="no time lies between 0.5 and 0.6"):
+        select(da, dimension="time", by="value", start="0.5", end="0.6")
+    with pytest.raises(ValueError, match="no dimension named 'x'. Dimensions: trial, neuron, time"):
+        select(da, dimension="x", start="0")
+    with pytest.raises(ValueError, match="give start"):
+        select(da, dimension="time")
+
+
+@covers("array.filter")
+def test_filter_on_a_label():
+    da = _test_array().assign_coords(outcome=("trial", ["hit", "miss", "none"]))
+    assert filter_array(da, label="opto", value="true")["trial"].size == 2
+    assert filter_array(da, label="opto", condition="≠", value="yes")["outcome"].values.tolist() == ["miss"]
+    assert filter_array(da, label="outcome", condition="is one of", value="hit, miss")["outcome"].values.tolist() == ["hit", "miss"]
+    assert filter_array(da, label="time", condition="≥", value="0.066")["time"].values.tolist() == [0.066, 0.1]
+    with pytest.raises(ValueError, match="no label named 'zz'"):
+        filter_array(da, label="zz", value="1")
+    with pytest.raises(ValueError, match="'maybe' is not a true/false"):
+        filter_array(da, label="opto", value="maybe")
+    with pytest.raises(ValueError, match="no trial has outcome = draw"):
+        filter_array(da, label="outcome", value="draw")
+
+
+@covers("array.summarize")
+def test_summarize_over_dimensions_and_by_label():
+    da = _test_array()
+    mean = summarize_array(da, dimensions="trial")
+    assert mean.dims == ("neuron", "time") and mean.values[0].tolist() == [8.0, 9.0, 10.0, 11.0]
+    assert "opto" not in mean.coords and "time" in mean.coords   # collapsed labels go, kept ones stay
+    by = summarize_array(da, dimensions="trial", by="opto")
+    assert by.dims[0] == "opto" and by.sel(opto=False, neuron=0).values.tolist() == [8.0, 9.0, 10.0, 11.0]
+    padded = da.copy(data=da.values.copy())
+    padded[0, 0, 0] = np.nan
+    assert summarize_array(padded, dimensions="trial", statistic="count").values[0, 0] == 2   # missing skipped
+    assert summarize_array(padded, dimensions="trial").values[0, 0] == 12.0
+    assert summarize_array(da, dimensions="trial", statistic="std").values[0, 0] == 8.0       # 0, 8, 16 with n - 1 (n would give 6.53)
+    assert summarize_array(da, dimensions="trial, neuron, time").ndim == 0
+
+
+def test_summarize_errors():
+    da = _test_array()
+    with pytest.raises(ValueError, match="name at least one dimension"):
+        summarize_array(da, dimensions="")
+    with pytest.raises(ValueError, match="no label named 'zz'. Labels: opto"):
+        summarize_array(da, dimensions="trial", by="zz")
+    with pytest.raises(ValueError, match="by 'opto' sits on trial, which is not collapsed"):
+        summarize_array(da, dimensions="time", by="opto")

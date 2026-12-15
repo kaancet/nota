@@ -5,6 +5,7 @@ No `from __future__ import annotations` here: the registry reads `Literal[...]` 
 and the `xr.DataArray` annotations to make array ports.
 """
 
+import warnings
 from pathlib import Path
 from typing import Literal
 
@@ -324,3 +325,230 @@ def to_frame(array: xr.DataArray, *, value_name: str = "") -> pl.LazyFrame:
         return pl.LazyFrame({value_name or str(array.name or "value"): [array.item()]})
     name = value_name or (str(array.name) if array.name is not None else "value")
     return pl.from_pandas(array.to_dataframe(name=name).reset_index()).lazy()
+
+
+# ---- select, filter, summarize ---------------------------------------------------------------
+
+
+def _dim(array: xr.DataArray, name: str, what: str) -> str:
+    if name not in array.dims:
+        raise ValueError(f"{what}: no dimension named {name!r}. Dimensions: {', '.join(map(str, array.dims))}")
+    return name
+
+
+_KIND = {"b": "true/false", "i": "number", "u": "number", "f": "number", "M": "date/time"}
+
+
+def _parse(text: str, values: np.ndarray, what: str):
+    """`text` as the type of `values` (axis values or a label), so comparisons work."""
+    t, k = text.strip(), values.dtype.kind
+    try:
+        if k == "b":
+            low = t.lower()
+            if low in ("true", "1", "yes"):
+                return True
+            if low in ("false", "0", "no"):
+                return False
+            raise ValueError
+        if k in "iuf":
+            return float(t)
+        if k == "M":
+            return np.datetime64(t)
+    except ValueError:
+        raise ValueError(f"{what}: {text!r} is not a {_KIND[k]}") from None
+    return t
+
+
+@node("array.select", "Array")
+def select(
+    array: xr.DataArray,
+    *,
+    dimension: str,
+    by: Literal["position", "value"] = "position",
+    start: str = "",
+    end: str = "",
+    nearest_if_no_match: bool = False,
+) -> xr.DataArray:
+    """Pick one point or a range along one dimension, by position (0, 1, 2, ...) or by axis value (e.g. time
+    in seconds). One point removes that dimension (trial × neuron × time at time 0.5 -> trial × neuron); a
+    range keeps it with fewer entries. Both ends of a range are included. Labels on the other dimensions are
+    kept.
+
+    Parameters
+    ----------
+    array
+        The array to select from.
+    dimension
+        The dimension to select along, e.g. `time`. A name that is not a dimension stops and lists them.
+    by
+        `position`: start/end count entries 0, 1, 2, ... (the first is 0, the last is the length - 1); a
+        position outside stops with "time has 180 positions (0-179)". `value`: start/end are axis values,
+        typed like the axis (a number, true/false, a date or text).
+    start
+        The point to pick, or where the range starts. Required.
+    end
+        Where the range ends, included. Blank: pick only `start`. A range with nothing in it stops.
+    nearest_if_no_match
+        For one point by value: when no axis value equals `start`, take the nearest one (numbers and dates
+        only) and say which in the node's log. Off: stop with "no time = 0.5; nearest is 0.495". Ignored for
+        positions and ranges.
+
+    Examples
+    --------
+    - dimension `time`, by `value`, start `0`, end `0.5` -> the first half second of every trial.
+    - dimension `neuron`, by `position`, start `3` -> neuron 3 only; the neuron dimension disappears.
+    """
+    what = "Select (array)"
+    d = _dim(array, dimension, what)
+    if not start.strip():
+        raise ValueError(f"{what}: give start (and end for a range)")
+    n = array.sizes[d]
+    if by == "position":
+        def pos(t: str) -> int:
+            try:
+                i = int(t.strip())
+            except ValueError:
+                raise ValueError(f"{what}: position {t!r} is not a whole number") from None
+            if not 0 <= i < n:
+                raise ValueError(f"{what}: {d} has {n} positions (0–{n - 1}), not {i}")
+            return i
+        i = pos(start)
+        if not end.strip():
+            return array.isel({d: i})
+        j = pos(end)
+        if j < i:
+            raise ValueError(f"{what}: the range {i} to {j} is empty: end comes before start")
+        return array.isel({d: slice(i, j + 1)})
+    values = array[d].values
+    lo = _parse(start, values, what)
+    if end.strip():
+        hi = _parse(end, values, what)
+        idx = np.flatnonzero((values >= lo) & (values <= hi))
+        if not len(idx):
+            raise ValueError(f"{what}: no {d} lies between {start} and {end}")
+        return array.isel({d: idx})
+    hit = np.flatnonzero(values == lo)
+    if len(hit):
+        return array.isel({d: int(hit[0])})
+    if values.dtype.kind not in "iufM":
+        raise ValueError(f"{what}: no {d} = {start}. Values: {', '.join(map(str, values[:10]))}"
+                         + (", ..." if n > 10 else ""))
+    near = int(np.argmin(np.abs(values - lo)))
+    if not nearest_if_no_match:
+        raise ValueError(f"{what}: no {d} = {start}; nearest is {values[near]} (or turn on nearest_if_no_match)")
+    warnings.warn(f"no {d} = {start}: took the nearest, {values[near]}", stacklevel=2)
+    return array.isel({d: near})
+
+
+@node("array.filter", "Array")
+def filter_array(
+    array: xr.DataArray,
+    *,
+    label: str,
+    condition: Literal["=", "≠", "<", "≤", ">", "≥", "is one of"] = "=",
+    value: str = "",
+) -> xr.DataArray:
+    """Keep the entries along a dimension whose label meets one condition, e.g. only the opto trials, or the
+    trials with outcome hit. The dimension stays, with fewer entries (trial 40 × time 180 with opto = true ->
+    trial 20 × time 180); every label is kept. For two conditions, chain two Filter (array) nodes.
+
+    Parameters
+    ----------
+    array
+        The array to filter.
+    label
+        A label on one dimension (e.g. `opto` on trial) or a dimension's own axis values (e.g. `trial`).
+        The dimension it sits on is the one filtered. A name that is neither stops and lists the labels.
+    condition
+        How each entry's label compares with `value`: `=`, `≠`, `<`, `≤`, `>`, `≥`, or `is one of` (value is
+        a comma list).
+    value
+        What to compare with, typed like the label: `true` / `false` (also `1`/`0`, `yes`/`no`), a number,
+        a date or text. A value that does not fit stops ("'abc' is not a number"). A filter that keeps nothing
+        stops with "no trial has opto = true".
+
+    Examples
+    --------
+    - label `opto`, condition `=`, value `true` -> the opto trials only.
+    - label `outcome`, condition `is one of`, value `hit, miss` -> every trial except the no-response ones.
+    """
+    what = "Filter (array)"
+    coords = {str(k): c for k, c in array.coords.items() if c.ndim == 1}
+    if label not in coords:
+        raise ValueError(f"{what}: no label named {label!r}. Labels: {', '.join(coords) or '(none)'}")
+    c = coords[label]
+    d, values = c.dims[0], c.values
+    if condition == "is one of":
+        wanted = [_parse(v, values, what) for v in value.split(",") if v.strip()]
+        mask = np.isin(values, wanted)
+    else:
+        v = _parse(value, values, what)
+        ops = {"=": np.equal, "≠": np.not_equal, "<": np.less, "≤": np.less_equal, ">": np.greater,
+               "≥": np.greater_equal}
+        mask = ops[condition](values, v)
+    keep = np.flatnonzero(mask)
+    if not len(keep):
+        raise ValueError(f"{what}: no {d} has {label} {condition} {value}")
+    return array.isel({d: keep})
+
+
+_STATS = {
+    "mean": lambda x, d: x.mean(dim=d, skipna=True),
+    "median": lambda x, d: x.median(dim=d, skipna=True),
+    "std": lambda x, d: x.std(dim=d, ddof=1, skipna=True),
+    "sem": lambda x, d: x.std(dim=d, ddof=1, skipna=True) / np.sqrt(x.count(dim=d)),
+    "var": lambda x, d: x.var(dim=d, ddof=1, skipna=True),
+    "min": lambda x, d: x.min(dim=d, skipna=True),
+    "max": lambda x, d: x.max(dim=d, skipna=True),
+    "sum": lambda x, d: x.sum(dim=d, skipna=True),
+    "count": lambda x, d: x.count(dim=d),
+}
+
+
+@node("array.summarize", "Array")
+def summarize_array(
+    array: xr.DataArray,
+    *,
+    dimensions: str,
+    statistic: Literal["mean", "median", "std", "sem", "var", "min", "max", "sum", "count"] = "mean",
+    by: str = "",
+) -> xr.DataArray:
+    """Collapse one or more dimensions with a statistic, e.g. the mean over trials: trial × time -> time (the
+    mean trace). With `by`, one result per value of a label: mean over trial by opto -> opto × time (one mean
+    trace per condition). Missing values are skipped, so padding from List column → array does not turn
+    results into missing values. Labels on the remaining dimensions are kept; labels on the collapsed ones are
+    dropped. Collapsing every dimension gives one number.
+
+    Parameters
+    ----------
+    array
+        The array to summarize.
+    dimensions
+        The dimension(s) to collapse, comma-separated, e.g. `trial` or `trial, neuron`. At least one; a name
+        that is not a dimension stops and lists them.
+    statistic
+        `mean`, `median`, `min`, `max`, `sum`; `std`, `var` and `sem` (standard error = std / √count) use
+        n - 1, like Summarize for frames; `count` = how many values are present (not missing).
+    by
+        Optional label to split by, e.g. `opto`; it must sit on one of the collapsed dimensions (a label on a
+        dimension that is kept stops). The result gets a new dimension named after the label, first.
+
+    Examples
+    --------
+    - dimensions `trial`, statistic `mean` -> the mean trace over time.
+    - dimensions `trial`, statistic `sem`, by `opto` -> opto × time: the standard error per condition.
+    """
+    what = "Summarize (array)"
+    dims = [_dim(array, d, what) for d in _names(dimensions)]
+    if not dims:
+        raise ValueError(f"{what}: name at least one dimension to collapse")
+    stat = _STATS[statistic]
+    if not by:
+        return stat(array, dims)
+    c = array.coords.get(by)
+    if c is None or c.ndim != 1:
+        labels = [str(k) for k, v in array.coords.items() if v.ndim == 1 and k not in array.dims]
+        raise ValueError(f"{what}: no label named {by!r}. Labels: {', '.join(labels) or '(none)'}")
+    if c.dims[0] not in dims:
+        raise ValueError(f"{what}: by {by!r} sits on {c.dims[0]}, which is not collapsed: add {c.dims[0]} to dimensions")
+    return array.groupby(by).map(lambda g: stat(g, dims))

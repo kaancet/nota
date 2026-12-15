@@ -157,6 +157,9 @@ COMMON: dict[str, tuple[str, str]] = {
     "array.from_frame": ("Array", "Frame → array"),
     "array.from_list_column": ("Array", "List column → array"),
     "array.to_frame": ("Array", "Array → frame"),
+    "array.select": ("Array", "Select (array)"),
+    "array.filter": ("Array", "Filter (array)"),
+    "array.summarize": ("Array", "Summarize (array)"),
     "sink.write_excel": ("Sink", "Write Excel"),
     "sink.write_ods": ("Sink", "Write ODS"),
     "sink.write_ndjson": ("Sink", "Write NDJSON"),
@@ -230,6 +233,9 @@ WIDGETS: dict[str, dict[str, str]] = {
     "array.from_list_column": {"column": "column", "row_values": "column", "labels": "columns",
                                "row_dimension": "text", "sample_dimension": "text"},
     "array.to_frame": {"value_name": "text"},
+    "array.select": {"dimension": "column", "start": "text", "end": "text"},
+    "array.filter": {"label": "column", "value": "text"},
+    "array.summarize": {"dimensions": "columns", "by": "column"},
 }
 
 
@@ -261,6 +267,9 @@ ALIASES: dict[str, list[str]] = {
     "array.from_frame": ["to xarray", "matrix", "tensor", "pivot to array"],
     "array.from_list_column": ["traces", "stack lists", "trial by time"],
     "array.to_frame": ["to dataframe", "to polars", "flatten", "long"],
+    "array.select": ["isel", "sel", "slice", "index", "window", "crop", "time window"],
+    "array.filter": ["where", "keep trials", "subset", "condition"],
+    "array.summarize": ["mean trace", "average", "reduce", "aggregate", "collapse", "median", "sem"],
     "sink.write_excel": ["export", "save excel"],
     "sink.write_ods": ["export", "save ods"],
     "sink.write_ndjson": ["export", "save ndjson"],

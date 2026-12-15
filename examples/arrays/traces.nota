@@ -67,6 +67,64 @@
         "n": 0
       },
       "collapsed": false
+    },
+    {
+      "id": "filt",
+      "kind": "array.filter",
+      "x": 1080,
+      "y": 60,
+      "params": {
+        "label": "opto",
+        "condition": "=",
+        "value": "true"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "win",
+      "kind": "array.select",
+      "x": 1400,
+      "y": 60,
+      "params": {
+        "dimension": "time",
+        "by": "position",
+        "start": "0",
+        "end": "59",
+        "nearest_if_no_match": false
+      },
+      "collapsed": false
+    },
+    {
+      "id": "pv3",
+      "kind": "sink.preview",
+      "x": 1720,
+      "y": 60,
+      "params": {
+        "n": 0
+      },
+      "collapsed": false
+    },
+    {
+      "id": "summ",
+      "kind": "array.summarize",
+      "x": 1080,
+      "y": 320,
+      "params": {
+        "dimensions": "trial",
+        "statistic": "mean",
+        "by": "opto"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "pv4",
+      "kind": "sink.preview",
+      "x": 1400,
+      "y": 320,
+      "params": {
+        "n": 0
+      },
+      "collapsed": false
     }
   ],
   "edges": [
@@ -92,6 +150,36 @@
       "sourceId": "tab",
       "sourceOut": "out",
       "targetId": "pv2",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "arr",
+      "sourceOut": "out",
+      "targetId": "filt",
+      "targetIn": "array"
+    },
+    {
+      "sourceId": "filt",
+      "sourceOut": "out",
+      "targetId": "win",
+      "targetIn": "array"
+    },
+    {
+      "sourceId": "win",
+      "sourceOut": "out",
+      "targetId": "pv3",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "arr",
+      "sourceOut": "out",
+      "targetId": "summ",
+      "targetIn": "array"
+    },
+    {
+      "sourceId": "summ",
+      "sourceOut": "out",
+      "targetId": "pv4",
       "targetIn": "frame"
     }
   ]
