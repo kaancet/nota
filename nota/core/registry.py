@@ -47,6 +47,7 @@ class PortSpec:
     variadic: bool = False
     optional: bool = False
     doc: str = ""  # per-port doc from the docstring's Parameters section
+    dtype: str | None = None  # scalar outputs: the value type from the annotation ("Float64", ...) (1.11)
 
 
 @dataclass
@@ -115,7 +116,7 @@ class NodeSpec:
         return {
             "kind": self.kind,
             "category": self.category,
-            "inputs": [vars(p) for p in self.inputs],
+            "inputs": [_port_json(p) for p in self.inputs],
             "params": [
                 {
                     k: v
@@ -124,7 +125,7 @@ class NodeSpec:
                 }  # omit choices/widget unless present
                 for p in self.params
             ],
-            "outputs": [vars(p) for p in self.outputs],
+            "outputs": [_port_json(p) for p in self.outputs],
             "doc": self.doc,
             "examples": self.examples,
             "doc_url": self.doc_url,
@@ -167,6 +168,23 @@ def _out_type(ann: Any) -> str:
     becomes a wire port."""
     t = _classify(ann)
     return t if t != "scalar" or set(re.findall(r"\w+", str(ann))) <= _SCALAR_WORDS else "any"
+
+
+def _port_json(p: Any) -> dict:
+    return {k: v for k, v in vars(p).items() if not (k == "dtype" and v is None)}  # dtype only when known
+
+
+_DTYPES = {"bool": "Boolean", "int": "Int64", "float": "Float64", "str": "String", "date": "Date",
+           "datetime": "Datetime", "time": "Time", "timedelta": "Duration"}
+
+
+def _out_port(name: str, ann: Any) -> PortSpec:
+    """An output port; a scalar one also names its value type when the annotation has exactly one (`float`,
+    `float | None`), so the app can color it before a run."""
+    t = _out_type(ann)
+    words = set(re.findall(r"\w+", str(ann))) - {"None", "NoneType", "class", "builtins", "typing", "Optional", "Union"}
+    one = next(iter(words)) if len(words) == 1 else None
+    return PortSpec(name, t, dtype=_DTYPES.get(one) if t == "scalar" else None)
 
 
 def _typed_dict(fn: Callable, ann: Any) -> Any:
@@ -371,11 +389,11 @@ def build_spec(fn: Callable, kind: str, category: str, is_method: bool, namespac
     ret = sig.return_annotation
     if td := _typed_dict(fn, ret):  # one port per field, in order; the first is the primary output
         # a string field type (future annotations) is kept as ForwardRef('int'): classify its text
-        outputs = [PortSpec(name, _out_type(getattr(t, "__forward_arg__", t))) for name, t in td.__annotations__.items()]
+        outputs = [_out_port(name, getattr(t, "__forward_arg__", t)) for name, t in td.__annotations__.items()]
     elif is_method and str(ret) in ("Self", "typing.Self"):  # polars' `-> Self`; typing.Self needs 3.11
         outputs = [PortSpec("out", ftype)]
     else:
-        outputs = [PortSpec("out", _out_type(ret))]
+        outputs = [_out_port("out", ret)]
     doc = (inspect.getdoc(fn) or "").split("\n\n")[0]
     return NodeSpec(
         kind, category, is_method, fn, slots, inputs, pspecs, outputs, doc, examples, _doc_url(kind), namespace

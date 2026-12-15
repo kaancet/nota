@@ -3,7 +3,8 @@ using System.Collections.Generic;
 namespace Nota;
 
 // One input or output port on a node type (from the manifest).
-public record Port(string Name, string Type, bool Variadic, bool Optional, string Doc = "");
+// Dtype (1.11): a scalar output's value type from its annotation ("Float64"), else null.
+public record Port(string Name, string Type, bool Variadic, bool Optional, string Doc = "", string? Dtype = null);
 
 // One parameter (widget) on a node type (from the manifest).
 // Choices (enum) -> ComboBox. Widget (e.g. "kvlist") -> a special editor instead of a textbox.

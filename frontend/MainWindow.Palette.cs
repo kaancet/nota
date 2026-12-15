@@ -345,7 +345,8 @@ public partial class MainWindow : Window
                 p.GetProperty("type").GetString()!,
                 p.GetProperty("variadic").GetBoolean(),
                 p.GetProperty("optional").GetBoolean(),
-                Opt(p, "doc")?.GetString() ?? ""));
+                Opt(p, "doc")?.GetString() ?? "",
+                Opt(p, "dtype")?.GetString()));
         return ports;
     }
 

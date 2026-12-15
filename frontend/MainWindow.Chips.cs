@@ -23,31 +23,35 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, Dictionary<string, string>> _colTypes = new();   // node id -> column -> dtype
     private readonly Dictionary<(string Node, string Param), Action> _chipViews = new(); // repaint callbacks
 
-    // dtype family -> light fill + border (black name / dark-gray type text read on all of them, both themes).
-    // One palette for the chips and the legend's "Data types" tab; wire/port colors are separate (TypeColor).
+    // dtype family -> light chip fill + border. Border = the family's port and wire color too (black name /
+    // dark-gray type text read on every fill, both themes). One palette: chips, ports, wires, legend.
     private static readonly (string Family, string Fill, string Border, string Dtypes)[] DtypeFamilies =
     {
         ("Integer",     "#BBDEFB", "#64B5F6", "Int8 … Int64, UInt8 … UInt64"),
-        ("Float",       "#B2EBF2", "#4DD0E1", "Float32, Float64, Decimal"),
+        ("Float",       "#B9DBA0", "#7CB342", "Float32, Float64, Decimal"),
         ("Text",        "#FFE0B2", "#FFB74D", "String"),
         ("Boolean",     "#E1BEE7", "#BA68C8", "Boolean"),
-        ("Date / time", "#FFF59D", "#FDD835", "Date, Datetime, Time, Duration"),
+        ("Date / time", "#FFF59D", "#E6B800", "Date, Datetime, Time, Duration"),
         ("Category",    "#F8BBD0", "#F06292", "Categorical, Enum"),
-        ("Nested",      "#CFD8DC", "#90A4AE", "List, Array, Struct"),
+        ("Nested",      "#F2C08A", "#E0954A", "List, Struct, Array (fixed-size list column)"),
     };
+    private const string AnyFill = "#CFD8DC", AnyColor = "#90A4AE";        // any / unknown / no value type
+    private const string FrameWire = "#4DB6AC", ArrayWire = "#D9635C";    // table and array wires
 
-    // index into DtypeFamilies for a polars dtype string ("Int64", "Datetime(time_unit='us', …)"); -1 = unknown
+    // index into DtypeFamilies for a dtype string: polars ("Int64", "Datetime(time_unit='us', …)"), numpy
+    // ("float64", "<U5", "datetime64[ns]") or python ("int", "str"); -1 = unknown
     private static int DtypeFamily(string? dtype)
     {
         if (string.IsNullOrEmpty(dtype)) return -1;
-        bool Is(params string[] prefixes) => prefixes.Any(p => dtype.StartsWith(p, StringComparison.Ordinal));
-        if (Is("Int", "UInt")) return 0;
-        if (Is("Float", "Decimal")) return 1;
-        if (Is("String", "Utf8")) return 2;
-        if (Is("Boolean")) return 3;
-        if (Is("Date", "Time", "Duration")) return 4;
-        if (Is("Categorical", "Enum")) return 5;
-        if (Is("List", "Array", "Struct")) return 6;
+        string d = dtype.ToLowerInvariant();
+        bool Is(params string[] prefixes) => prefixes.Any(p => d.StartsWith(p, StringComparison.Ordinal));
+        if (Is("int", "uint")) return 0;
+        if (Is("float", "decimal")) return 1;
+        if (Is("str", "utf8", "<u", ">u", "|u")) return 2;
+        if (Is("bool")) return 3;
+        if (Is("date", "time", "duration")) return 4;
+        if (Is("categorical", "enum")) return 5;
+        if (Is("list", "array", "struct")) return 6;
         return -1;
     }
 

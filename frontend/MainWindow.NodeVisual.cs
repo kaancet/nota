@@ -308,7 +308,7 @@ public partial class MainWindow : Window
         // x = the panel's 10 px margin + half the dot: on the node's left edge
         bool labelOnTop = p.Widget is "code" or "kvlist" or "metrics" or "metrics_where";
         dot.VerticalAlignment = labelOnTop ? VerticalAlignment.Top : VerticalAlignment.Center;
-        dot.Margin = new Thickness(-14, labelOnTop ? 3 : 0, 0, 0);
+        dot.Margin = new Thickness(-10 - ParamSize / 2, labelOnTop ? 2 : 0, 0, 0);
         var wired = new TextBlock
         {
             FontSize = 11,
@@ -833,32 +833,123 @@ public partial class MainWindow : Window
             }
     }
 
-    // port fill color by the data type it carries/expects
-    private static IBrush TypeColor(string type) => type switch
+    // Ports: SHAPE = the structure (frame diamond, series triangle, scalar square, figure 2x2 grid, array 3 bars,
+    // expression upright bar, any circle); COLOR = the value type (DtypeFamilies border, grey when mixed/none/unknown);
+    // filled = required input or any output, hollow = optional input or a param socket.
+    private const double PortSize = 12, ParamSize = 10;
+
+    // a structure's own color, for chips that name a structure (info panel, composite dialog): only tables and arrays
+    private static IBrush TypeColor(string type) =>
+        Brush(type switch { "frame" => FrameWire, "array" => ArrayWire, _ => AnyColor });
+
+    private static IBrush FamilyBrush(string? dtype) =>
+        DtypeFamily(dtype) is int f and >= 0 ? Brush(DtypeFamilies[f].Border) : Brush(AnyColor);
+
+    // a structure's outline in an s x s box (0.75 inset: a 1.5 stroke stays inside)
+    private static Geometry PortGeometry(string structure, double s)
     {
-        "frame" => Brush("#26A69A"),   // teal
-        "expr" => Brush("#AB47BC"),    // purple
-        "series" => Brush("#FFB300"),  // amber
-        "scalar" => Brush("#DB6060"),  // soft red
-        "figure" => Brush("#42A5F5"), // blue
-        "array" => Brush("#EC407A"),   // pink: labelled n-D array (1.10)
-        _ => Brush("#90A4AE"),         // any / unknown = grey
+        var g = new StreamGeometry();
+        using (StreamGeometryContext c = g.Open())
+        {
+            double a = 0.75, b = s - a, m = s / 2, w = b - a, gap = 1.5;
+            void Poly(params Point[] pts)
+            {
+                c.BeginFigure(pts[0], true);
+                foreach (Point p in pts.Skip(1)) c.LineTo(p);
+                c.EndFigure(true);
+            }
+            void Rect(double x, double y, double rw, double rh) =>
+                Poly(new Point(x, y), new Point(x + rw, y), new Point(x + rw, y + rh), new Point(x, y + rh));
+            switch (structure)
+            {
+                case "frame": Poly(new Point(m, a), new Point(b, m), new Point(m, b), new Point(a, m)); break;
+                case "series": Poly(new Point(m, a), new Point(b, b), new Point(a, b)); break;
+                case "scalar": Rect(a, a, w, w); break;
+                case "figure":
+                    double q = (w - gap) / 2;
+                    foreach (double y in new[] { a, a + q + gap })
+                        foreach (double x in new[] { a, a + q + gap }) Rect(x, y, q, q);
+                    break;
+                case "array":
+                    double h = (w - 2 * gap) / 3;
+                    for (int i = 0; i < 3; i++) Rect(a, a + i * (h + gap), w, h);
+                    break;
+                case "expr": Rect(m - 2, a, 4, w); break;
+                default:   // any: a circle
+                    var r = new Size(w / 2, w / 2);
+                    c.BeginFigure(new Point(a, m), true);
+                    c.ArcTo(new Point(b, m), r, 0, false, SweepDirection.Clockwise);
+                    c.ArcTo(new Point(a, m), r, 0, false, SweepDirection.Clockwise);
+                    c.EndFigure(true);
+                    break;
+            }
+        }
+        return g;
+    }
+
+    // a port's value type: a scalar's annotation (1.11), else the last run's result for that port; null = unknown
+    private string? OutDtype(PortRef src)
+    {
+        if (src.Port.Type is not ("scalar" or "series" or "array")) return null;   // frame mixes types; figure/expr/any have none
+        if (src.Port.Dtype is not null) return src.Port.Dtype;
+        if (!_results.TryGetValue(src.Node.Id, out JsonElement p) || p.ValueKind != JsonValueKind.Object
+            || p.TryGetProperty("error", out _)) return null;
+        JsonElement o = OutputOf(p, src.Port.Name);
+        if (o.TryGetProperty("dtype", out JsonElement dt) && dt.ValueKind == JsonValueKind.String) return dt.GetString();
+        if (o.TryGetProperty("schema", out JsonElement sch) && sch.ValueKind == JsonValueKind.Object)   // a series comes as a 1-column table
+            foreach (JsonProperty col in sch.EnumerateObject()) return col.Value.GetString();
+        return null;
+    }
+
+    // a wire: teal for a table, red for an array, else its source port's color
+    private IBrush WireBrush(PortRef src) => src.Port.Type switch
+    {
+        "frame" => Brush(FrameWire),
+        "array" => Brush(ArrayWire),
+        _ => FamilyBrush(OutDtype(src)),
     };
+
+    // what a dot shows now. An input copies the port wired into it: its color always, its shape too when the
+    // input itself says nothing (any, or a param socket); unwired those are a hollow grey circle.
+    private (string Shape, IBrush Color, bool Hollow) DotLook(Shape dot)
+    {
+        var pr = (PortRef)dot.Tag!;
+        if (!pr.IsInput) return (pr.Port.Type, FamilyBrush(OutDtype(pr)), false);
+        var src = _wires.FirstOrDefault(w => ReferenceEquals(w.To, dot))?.From.Tag as PortRef;
+        string shape = pr.IsParam || pr.Port.Type == "any" ? src?.Port.Type ?? "any" : pr.Port.Type;
+        return (shape, src is null ? Brush(AnyColor) : FamilyBrush(OutDtype(src)), pr.IsParam || pr.Port.Optional);
+    }
+
+    // (re)draw a dot at rest: shape + fill from DotLook; filled = thin dark edge, hollow = colored outline
+    private void PaintDot(Shape dot)
+    {
+        var (shape, color, hollow) = DotLook(dot);
+        var path = (Path)dot;
+        path.Data = PortGeometry(shape, path.Width);
+        path.Fill = hollow ? ThemeNodeBg : color;
+        SetPortEdge(path, hollow ? color : Brush("#1E1E1E"), hollow ? 1.5 : 1);
+    }
+
+    // after a run, a load or a wiring change: every dot and wire takes its current look
+    private void RepaintPorts()
+    {
+        foreach (Shape dot in NodeCanvas.GetVisualDescendants().OfType<Shape>().Where(s => s.Tag is PortRef).ToList())
+            PaintDot(dot);
+        foreach (Wire w in _wires)
+            if (!_selWires.Contains(w)) w.Path.Stroke = WireColor(w);
+    }
 
     // one port: a small dot + its name. Input = dot then name (left); output = name then dot (right).
     // The name label is added to `collapsibles` so a collapsed node can hide it while the dot stays.
-    // a port's dot: required = circle, optional = square; color = the data type it carries
     private Shape PortDot(NodeInstance node, Port port, bool isInput, bool isParam = false)
     {
-        Shape dot = port.Optional && !isParam ? new Rectangle() : new Ellipse();
-        dot.Width = dot.Height = isParam ? 8 : 10;
-        dot.Fill = isParam ? ThemeNodeBg : TypeColor(port.Type);   // a param socket is a quiet hollow ring
-        SetPortHover(dot, false, isParam);                         // resting edge
+        double s = isParam ? ParamSize : PortSize;
+        var dot = new Path { Width = s, Height = s, Tag = new PortRef(node, port, isInput, isParam) };
+        PaintDot(dot);
         dot.VerticalAlignment = VerticalAlignment.Center;
         // poke halfway past the box edge: input dot leftwards, output dot rightwards
-        dot.Margin = isInput ? new Thickness(-5, 0, 0, 0) : new Thickness(0, 0, -5, 0);
+        dot.Margin = isInput ? new Thickness(-s / 2, 0, 0, 0) : new Thickness(0, 0, -s / 2, 0);
 
-        dot.Tag = new PortRef(node, port, isInput, isParam);   // the dot knows which port it is
         dot.PointerPressed += OnPortPressed;          // pressing a dot starts a wire, NOT a node drag
         dot.PointerMoved += OnPortMoved;              // while wiring: move the rubber-band
         dot.PointerReleased += OnPortReleased;        // release: try to complete the wire
@@ -870,8 +961,6 @@ public partial class MainWindow : Window
 
     private Control PortRow(NodeInstance node, Port port, bool isInput, List<Control>? collapsibles = null)
     {
-        // define the port dot shape
-        // required port = circle, optional port = square; color = the data type it carries
         Shape dot = PortDot(node, port, isInput);
         var name = new TextBlock
         {
@@ -915,83 +1004,67 @@ public partial class MainWindow : Window
     {
         if (_legendWindow is not null) { _legendWindow.Activate(); return; }
 
-        var entries = new (string type, string color, string label)[]
+        TextBlock Note(string text) => new()
         {
-            ("frame",  "#26A69A", "Frame (DataFrame / LazyFrame)"),
-            ("expr",   "#AB47BC", "Expression"),
-            ("series", "#FFB300", "Series"),
-            ("scalar", "#DB6060", "Scalar"),
-            ("figure", "#42A5F5", "Figure (plot overlay)"),
-            ("array",  "#EC407A", "Array (labelled, any number of dimensions)"),
-            ("any",    "#90A4AE", "Any / Unknown"),
+            Text = text, FontSize = 12, Foreground = ThemeSubtext, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 12),
         };
-
-        var grid = new Grid { Margin = new Thickness(16), RowDefinitions = new RowDefinitions(), ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-        int row = 0;
-        // header: shapes
-        var shapeNote = new TextBlock
+        Grid Rows(string note, IEnumerable<(Control Sample, string Label)> rows, string? footer = null)
         {
-            Text = "● = required     ■ = optional", FontSize = 12,
-            Foreground = ThemeSubtext, Margin = new Thickness(0, 0, 0, 12),
-        };
-        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        Grid.SetRow(shapeNote, row); Grid.SetColumnSpan(shapeNote, 2);
-        grid.Children.Add(shapeNote);
-        row++;
-
-        foreach (var (type, color, label) in entries)
-        {
-            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-
-            var chip = new Border
+            var g = new Grid { Margin = new Thickness(16), ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+            void Add(Control c, int col, int span = 1)
             {
-                Background = Brush(color), CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(10, 3), Margin = new Thickness(0, 3, 12, 3),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock { Text = type, FontSize = 12, FontWeight = FontWeight.Bold, Foreground = Brushes.White },
-            };
-            Grid.SetRow(chip, row); Grid.SetColumn(chip, 0);
-            grid.Children.Add(chip);
-
-            var labelTb = new TextBlock { Text = label, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeSubtext, Margin = new Thickness(0, 2) };
-            Grid.SetRow(labelTb, row); Grid.SetColumn(labelTb, 1);
-            grid.Children.Add(labelTb);
-
-            row++;
-        }
-
-        // second tab: the dtype colors of the column chips
-        var dtGrid = new Grid { Margin = new Thickness(16), ColumnDefinitions = new ColumnDefinitions("Auto,*") };
-        var dtNote = new TextBlock
-        {
-            Text = "Column chips take the color of their data type.", FontSize = 12,
-            Foreground = ThemeSubtext, Margin = new Thickness(0, 0, 0, 12),
-        };
-        dtGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        Grid.SetRow(dtNote, 0); Grid.SetColumnSpan(dtNote, 2);
-        dtGrid.Children.Add(dtNote);
-        int dtRow = 1;
-        foreach (var (family, fill, border, dtypes) in DtypeFamilies)
-        {
-            dtGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            var sample = new Border
+                if (col == 0) g.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                Grid.SetRow(c, g.RowDefinitions.Count - 1); Grid.SetColumn(c, col); Grid.SetColumnSpan(c, span);
+                g.Children.Add(c);
+            }
+            Add(Note(note), 0, 2);
+            foreach (var (sample, label) in rows)
             {
-                Background = Brush(fill), BorderBrush = Brush(border), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 3), Margin = new Thickness(0, 3, 12, 3),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock { Text = family, FontSize = 12, Foreground = Brushes.Black },
-            };
-            Grid.SetRow(sample, dtRow); Grid.SetColumn(sample, 0);
-            dtGrid.Children.Add(sample);
-            var dtLabel = new TextBlock { Text = dtypes, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeSubtext };
-            Grid.SetRow(dtLabel, dtRow); Grid.SetColumn(dtLabel, 1);
-            dtGrid.Children.Add(dtLabel);
-            dtRow++;
+                Add(sample, 0);
+                Add(new TextBlock { Text = label, FontSize = 13, Foreground = ThemeSubtext, VerticalAlignment = VerticalAlignment.Center }, 1);
+            }
+            if (footer is not null) { var f = Note(footer); f.Margin = new Thickness(0, 12, 0, 0); Add(f, 0, 2); }
+            return g;
         }
+        Control Swatch(string fill, string border, string name) => new Border
+        {
+            Background = Brush(fill), BorderBrush = Brush(border), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 3), Margin = new Thickness(0, 3, 12, 3),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { Text = name, FontSize = 12, Foreground = Brushes.Black },
+        };
+        Control Line(string color) => new Border
+        {
+            Width = 60, Height = 3, CornerRadius = new CornerRadius(2), Background = Brush(color),
+            Margin = new Thickness(0, 10, 12, 10), VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        var shapes = new (string Type, string Label)[]
+        {
+            ("frame", "Frame (DataFrame / LazyFrame)"), ("series", "Series"), ("scalar", "Scalar"),
+            ("figure", "Figure"), ("array", "Array"), ("expr", "Expression"), ("any", "Any / Unknown"),
+        };
+        Grid grid = Rows("The shape is the structure; the color is the value type. A hollow shape is optional.",
+            shapes.Select(t => ((Control)new Path
+            {
+                Width = 16, Height = 16, Data = PortGeometry(t.Type, 16), Fill = ThemeText,
+                Margin = new Thickness(4, 4, 20, 4), VerticalAlignment = VerticalAlignment.Center,
+            }, t.Label)),
+            "A series, scalar or array port takes the color of its values once they are known (an array of decimals " +
+            "is green). Tables, figures and expressions stay grey. An any-type input or a param socket is a hollow grey " +
+            "circle until something is wired in; then it copies that port.");
+
+        Grid dtGrid = Rows("Column chips, ports and wires take the color of their data type.",
+            DtypeFamilies.Select(f => (Swatch(f.Fill, f.Border, f.Family), f.Dtypes))
+                .Append((Swatch(AnyFill, AnyColor, "Any"), "Any / unknown / mixed"))
+                .Append((Line(FrameWire), "Table wire"))
+                .Append((Line(ArrayWire), "Array wire")),
+            "Other wires take the color of their source port.");
 
         _legendWindow = new Window
         {
-            Title = "Legend", Width = 420, SizeToContent = SizeToContent.Height,
+            Title = "Legend", Width = 460, SizeToContent = SizeToContent.Height,
             Content = new TabControl
             {
                 Items =

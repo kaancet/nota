@@ -40,7 +40,7 @@ public partial class MainWindow : Window
         _wireStart = DotCenter(dot);
         _rubberBand = new Path
         {
-            Stroke = TypeColor(port.Port.Type),   // wire takes its SOURCE port's type color
+            Stroke = WireBrush(port),   // wire takes its SOURCE port's color
             StrokeThickness = 2.5,
             StrokeLineCap = PenLineCap.Round,
             Data = BezierGeometry(_wireStart, _wireStart),
@@ -115,7 +115,7 @@ public partial class MainWindow : Window
 
         var path = new Path
         {
-            Stroke = TypeColor(src.Port.Type),
+            Stroke = WireBrush(src),
             StrokeThickness = 2.5,
             StrokeLineCap = PenLineCap.Round,
             Data = BezierGeometry(DotCenter(fromDot), DotCenter(toDot)),
@@ -130,6 +130,7 @@ public partial class MainWindow : Window
             ToOffset = LocalOffset(toDot),
         });
         if (tgt.IsParam) ShowParamWired(toDot, src);
+        PaintDot(toDot);   // the input takes the source's color (and shape, for an any input / param socket)
         RefreshChipsAfterWire(tgt.Node.Id);   // column chips pick up (or lose) their table right away
     }
 
@@ -156,6 +157,7 @@ public partial class MainWindow : Window
             ToolTip.SetTip(b, err);                       // null clears the tip
             if (!_selNodes.Contains(b)) b.BorderBrush = BaseBrush(n);
         }
+        RepaintPorts();   // value types come with the results
     }
 
     // the canvas Border whose model is this node
@@ -259,12 +261,11 @@ public partial class MainWindow : Window
         dot.StrokeThickness = thickness;
     }
 
-    // plain hover (accent) / restore: thin dark edge, or a param socket's grey ring
-    private static void SetPortHover(Shape dot, bool on, bool? isParam = null)
+    // plain hover (accent) / restore to the dot's resting look
+    private void SetPortHover(Shape dot, bool on)
     {
-        if (on) { SetPortEdge(dot, ThemeAccent, 3); return; }
-        if (isParam ?? dot.Tag is PortRef { IsParam: true }) SetPortEdge(dot, ThemeSubtext, 1.5);
-        else SetPortEdge(dot, Brush("#1E1E1E"), 1);
+        if (on) SetPortEdge(dot, ThemeAccent, 3);
+        else PaintDot(dot);
     }
 
     private void OnPortEnter(object? sender, PointerEventArgs e)

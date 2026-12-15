@@ -34,7 +34,7 @@ public partial class MainWindow : Window
 
     private static NodeInstance DotNode(Shape dot) => ((PortRef)dot.Tag!).Node;
     private static bool SamePort(PortRef a, PortRef b) => ReferenceEquals(a.Node, b.Node) && a.Port.Name == b.Port.Name;
-    private static IBrush WireColor(Wire w) => TypeColor(((PortRef)w.From.Tag!).Port.Type);
+    private IBrush WireColor(Wire w) => WireBrush((PortRef)w.From.Tag!);
 
     // clear every selected node/wire back to its normal look
     private void ClearSelection()
@@ -521,6 +521,7 @@ public partial class MainWindow : Window
                               && edge.TargetId == tgt.Node.Id && edge.TargetIn == tgt.Port.Name);
         _selWires.Remove(w);
         if (tgt.IsParam) ShowParamWired(w.To, null);
+        PaintDot(w.To);   // an any input / param socket goes back to a grey circle
         RefreshChipsAfterWire(tgt.Node.Id);
     }
 

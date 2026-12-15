@@ -19,6 +19,7 @@ Methods:
   array_view   {node_id, out?, rows?, columns?, index?, n?} -> an array payload re-sliced from the last run
                                            (1.10; never runs the graph)
 
+Manifest output ports of type scalar carry `dtype` when the annotation names one value type (1.11).
 Graph doc `inputs` keys name a port, or (1.9) a param: the wired value overrides the typed one for the run.
 """
 
@@ -56,7 +57,7 @@ _ERRORS = (Exception, pl.exceptions.PanicException)
 # Bump on any change to the message shapes (see PROTOCOL.md):
 #   minor -> additive/backward-compatible (new optional field or method)
 #   major -> breaking (renamed/removed field, changed meaning)
-PROTOCOL_VERSION = "1.10"
+PROTOCOL_VERSION = "1.11"
 
 
 def _missing_input(spec, n) -> Any:

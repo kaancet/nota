@@ -25,7 +25,7 @@ def _has(required: set, actual) -> bool:
 
 def test_protocol_version_handshake():
     r = handle({"id": 1, "method": "server_info"})
-    assert r["result"]["protocol_version"] == PROTOCOL_VERSION == "1.10"   # 1.10: array ports, array_view
+    assert r["result"]["protocol_version"] == PROTOCOL_VERSION == "1.11"   # 1.11: scalar output ports carry dtype
     methods = set(r["result"]["methods"])
     assert {"run_graph", "columns", "input_schema", "import_node", "create_node"} <= methods
 
@@ -68,3 +68,15 @@ def test_run_graph_result_shape():
     r = handle({"id": 2, "method": "run_graph", "params": {"graph": g.to_dict()}})
     assert _has(FRAME_KEYS, r["result"]["pv"])
     assert "ms" in r["result"]["pv"]  # per-node timing on every payload (1.6)
+
+
+def test_scalar_output_ports_name_their_value_type():
+    # 1.11: the app colors a scalar port by its value type before any run
+    from nota.core.registry import REGISTRY
+
+    def out(kind):
+        return REGISTRY[kind].public()["outputs"][0]
+
+    assert out("value.float")["dtype"] == "Float64" and out("value.int")["dtype"] == "Int64"
+    assert out("value.text")["dtype"] == "String" and out("value.bool")["dtype"] == "Boolean"
+    assert "dtype" not in out("LazyFrame.filter") and "dtype" not in REGISTRY["LazyFrame.filter"].public()["inputs"][0]

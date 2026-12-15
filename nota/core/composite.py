@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from .graph import Graph, evaluate, port_value
-from .registry import REGISTRY, ParamSpec, PortSpec, register
+from .registry import REGISTRY, ParamSpec, PortSpec, _port_json, register
 
 loggr = logging.getLogger(__name__)
 
@@ -93,9 +93,9 @@ class CompositeSpec:
             "doc": self.doc,
             "examples": "",
             "doc_url": None,
-            "inputs": [vars(p) for p in self.inputs],
+            "inputs": [_port_json(p) for p in self.inputs],
             "params": [vars(p) for p in self.params],
-            "outputs": [vars(p) for p in self.outputs],
+            "outputs": [_port_json(p) for p in self.outputs],
         }
 
 

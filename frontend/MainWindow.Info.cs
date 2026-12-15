@@ -128,7 +128,9 @@ public partial class MainWindow : Window
     private static Control PortLine(Port p)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(0, 1, 0, 1) };
-        row.Children.Add(new Ellipse { Width = 9, Height = 9, Fill = TypeColor(p.Type), VerticalAlignment = VerticalAlignment.Center });
+        IBrush c = FamilyBrush(p.Dtype);   // the port's shape; color only when its value type is known up front
+        row.Children.Add(new Path { Width = 10, Height = 10, Data = PortGeometry(p.Type, 10), Fill = p.Optional ? null : c,
+                                    Stroke = c, StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(new TextBlock { Text = p.Name == "self" ? p.Type : p.Name, Foreground = ThemeText, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(Chip(p.Type, TypeColor(p.Type)));
         row.Children.Add(Chip(p.Optional ? "optional" : "required", p.Optional ? Brush("#5A5A5A") : Brush("#9C4A4A")));
