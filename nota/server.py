@@ -17,6 +17,8 @@ Methods:
   columns      {graph, node_id}         -> [str]  column names relevant to that node (per wired source port)
   validate     {graph}                  -> {ok, issues}  (cycles / missing ports / bad kinds)
   group_info   {definition}             -> the manifest entry of a group (validated + registered; 2.0)
+  save_group   {definition, overwrite?} -> writes it to the library (~/.nota/nodes/<kind>.json); its manifest
+                                           entry + `library`; refuses a different library copy unless overwrite (2.1)
   array_view   {node_id, out?, rows?, columns?, index?, n?} -> an array payload re-sliced from the last run
                                            (1.10; never runs the graph)
 
@@ -24,6 +26,7 @@ Manifest output ports of type scalar carry `dtype` when the annotation names one
 Graph doc `inputs` keys name a port, or (1.9) a param: the wired value overrides the typed one for the run.
 2.0: a graph doc may carry `groups: {kind: definition}` (registered before the method runs; see core/composite.py);
 `create_node` and v1 composites (`io.input`, `promoted`) are gone.
+2.1: a manifest entry of a library group carries `library` (its library definition, even when a file shadows it).
 """
 
 from __future__ import annotations
@@ -45,8 +48,8 @@ loggr = logging.getLogger("nota")
 
 import nota.nodes  # noqa: F401  -- register builtin nodes before serving
 from nota.nodes import sources
-from nota.core import (Graph, group_info, import_function, load_user_imports, load_user_nodes, manifest,
-                       register_groups)
+from nota.core import (LIBRARY, Graph, group_info, import_function, load_user_imports, load_user_nodes, manifest,
+                       register_groups, save_group)
 import polars as pl
 
 from nota.core.graph import evaluate, port_value
@@ -61,7 +64,7 @@ _ERRORS = (Exception, pl.exceptions.PanicException)
 # Bump on any change to the message shapes (see PROTOCOL.md):
 #   minor -> additive/backward-compatible (new optional field or method)
 #   major -> breaking (renamed/removed field, changed meaning)
-PROTOCOL_VERSION = "2.0"
+PROTOCOL_VERSION = "2.1"
 
 
 def _missing_input(spec, n) -> Any:
@@ -122,7 +125,11 @@ def _server_info(params: dict) -> dict:
 
 
 def _get_manifest(params: dict) -> list[dict]:
-    return manifest(params.get("tier", "common"))
+    entries = manifest(params.get("tier", "common"))
+    for e in entries:
+        if e["kind"] in LIBRARY:
+            e["library"] = LIBRARY[e["kind"]]   # 2.1: what "insert" copies and "Update from library" compares
+    return entries
 
 
 def _peek(fn):
@@ -338,6 +345,11 @@ def _group_info(params: dict) -> dict:
     return group_info(params["definition"])
 
 
+def _save_group(params: dict) -> dict:
+    """Write a group definition to the library (2.1)."""
+    return save_group(params["definition"], bool(params.get("overwrite")))
+
+
 def _validate(params: dict) -> dict:
     g = Graph.from_dict(params["graph"])
     issues: list[dict] = []
@@ -367,6 +379,7 @@ HANDLERS = {
     "validate": _validate,
     "import_node": _import_node,
     "group_info": _group_info,
+    "save_group": _save_group,
     "array_view": _array_view,
 }
 

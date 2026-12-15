@@ -6,7 +6,7 @@ import pytest
 
 import helpers  # noqa: F401  -- test.source
 import nota.nodes  # noqa: F401  -- source.sample / sink.preview / LazyFrame.head
-from nota.core import REGISTRY, Graph, group_info, load_user_nodes, manifest, register_groups, run
+from nota.core import LIBRARY, REGISTRY, Graph, group_info, load_user_nodes, manifest, register_groups, run
 from nota.server import handle
 
 
@@ -43,6 +43,7 @@ def _drop_groups():
     yield
     for k in [k for k in REGISTRY if k.startswith("composite.")]:
         del REGISTRY[k]
+    LIBRARY.clear()
 
 
 def test_instance_schema():
@@ -164,3 +165,57 @@ def test_run_does_not_mutate_definition():
     before = json.dumps(spec.definition, sort_keys=True)
     run(_outer(params={"k": 2}))
     assert json.dumps(spec.definition, sort_keys=True) == before
+
+
+# --- library (M8a, protocol 2.1) ---
+
+def _save(defn, **over):
+    return handle({"id": 1, "method": "save_group", "params": {"definition": defn, **over}})
+
+
+def test_save_group_writes_library_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("NOTA_USER_NODES", str(tmp_path / "lib"))
+    r = _save(_defn())["result"]
+    saved = json.loads((tmp_path / "lib" / "composite.top.json").read_text(encoding="utf-8"))
+    assert saved == r["library"] and saved["kind"] == "composite.top" and r["label"] == "Top"
+    entry = next(e for e in handle({"id": 2, "method": "get_manifest", "params": {"tier": "all"}})["result"]
+                 if e["kind"] == "composite.top")
+    assert entry["library"] == saved
+
+
+def test_save_group_refuses_a_different_copy_unless_overwrite(tmp_path, monkeypatch):
+    monkeypatch.setenv("NOTA_USER_NODES", str(tmp_path))
+    _save(_defn())
+    assert "result" in _save(_defn())   # the same definition again: fine
+    changed = _defn()
+    changed["doc"] = "something else"
+    assert "already has a different" in _save(changed)["error"]["message"]
+    assert json.loads((tmp_path / "composite.top.json").read_text(encoding="utf-8"))["doc"] == "first rows"
+    assert "result" in _save(changed, overwrite=True)
+    assert json.loads((tmp_path / "composite.top.json").read_text(encoding="utf-8"))["doc"] == "something else"
+
+
+@pytest.mark.parametrize("kind", ["composite.../../x", "composite.Top", "composite.a b"])
+def test_save_group_rejects_unsafe_kind(tmp_path, monkeypatch, kind):
+    monkeypatch.setenv("NOTA_USER_NODES", str(tmp_path))
+    assert "must be 'composite.'" in _save(_defn(kind=kind))["error"]["message"]
+    assert not list(tmp_path.iterdir())
+
+
+def test_save_group_rejects_invalid_definition(tmp_path, monkeypatch):
+    monkeypatch.setenv("NOTA_USER_NODES", str(tmp_path))
+    bad = _defn()
+    bad["interface"]["outputs"] = []
+    assert "has no output" in _save(bad)["error"]["message"]
+    assert not list(tmp_path.iterdir())
+
+
+def test_manifest_keeps_library_copy_when_a_file_shadows_it(tmp_path):
+    (tmp_path / "composite.top.json").write_text(json.dumps(_defn()), encoding="utf-8")
+    load_user_nodes(tmp_path)
+    file_def = _defn()
+    file_def["doc"] = "file version"
+    register_groups({"composite.top": file_def})
+    entry = next(e for e in handle({"id": 1, "method": "get_manifest", "params": {"tier": "all"}})["result"]
+                 if e["kind"] == "composite.top")
+    assert entry["doc"] == "file version" and entry["library"]["doc"] == "first rows"

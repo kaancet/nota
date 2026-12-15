@@ -5,8 +5,8 @@ from .graph import Graph, run
 reflect_polars()
 
 # groups (composite nodes) -- importing registers the io.group_* boundary placeholders
-from .composite import group_info, load_user_nodes, register_groups  # noqa: E402
+from .composite import LIBRARY, group_info, load_user_nodes, register_groups, save_group  # noqa: E402
 
 __all__ = ["REGISTRY", "node", "manifest", "catalog", "reflect_polars", "import_function",
-           "load_user_imports", "Graph", "run", "group_info", "load_user_nodes",
+           "load_user_imports", "Graph", "run", "group_info", "load_user_nodes", "save_group", "LIBRARY",
            "register_groups"]

@@ -10,7 +10,8 @@ per interface output). An interface input wired to an inner param becomes a para
 param's spec (widget, choices); one wired to a frame/expr/series/array port becomes a required port.
 
 Definitions live in the `.nota` (`groups: {kind: definition}`, registered per request by the server) or as JSON
-in the user dir (`~/.nota/nodes`, loaded at startup). v1 composites (`io.input`, `promoted`) are not supported.
+in the library (`~/.nota/nodes/<kind>.json`, loaded at startup, written by `save_group`). A file definition shadows
+the library one in REGISTRY; LIBRARY keeps the library copies apart (M8). v1 composites are not supported.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ loggr = logging.getLogger(__name__)
 
 GROUP_INPUT, GROUP_OUTPUT = "io.group_input", "io.group_output"
 _STRUCT = {"frame", "expr", "series", "array"}   # values that only travel on ports, never in a param
+LIBRARY: dict[str, dict] = {}   # kind -> definition as saved in the library (not shadowed by file groups)
+_SAFE_KIND = re.compile(r"composite\.[a-z0-9_]+")   # a library kind is also a file name
 
 
 # --- boundary placeholders (registered from core, so NOT counted as nota.nodes builtins); never called ---
@@ -195,6 +198,23 @@ def group_info(definition: dict) -> dict:
     return spec.public()
 
 
+def save_group(definition: dict, overwrite: bool = False) -> dict:
+    """Validate a definition and write it to the library as `<kind>.json` (2.1). Refuses to replace a different
+    library copy unless `overwrite`. Returns the manifest entry plus `library` (the saved definition)."""
+    spec = build_group(definition)
+    if not _SAFE_KIND.fullmatch(spec.kind):
+        raise ValueError(f"library kind {spec.kind!r} must be 'composite.' + lowercase letters, digits, _")
+    d = spec.definition
+    if spec.kind in LIBRARY and LIBRARY[spec.kind] != d and not overwrite:
+        raise ValueError(f"the library already has a different {spec.kind!r}")
+    folder = user_nodes_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{spec.kind}.json").write_text(json.dumps(d, indent=2), encoding="utf-8")
+    LIBRARY[spec.kind] = d
+    REGISTRY[spec.kind] = spec
+    return {**spec.public(), "library": d}
+
+
 def user_nodes_dir() -> Path:
     return Path(os.environ.get("NOTA_USER_NODES") or Path.home() / ".nota" / "nodes")
 
@@ -211,6 +231,7 @@ def load_user_nodes(directory: str | Path | None = None) -> list[str]:
         try:
             spec = build_group(json.loads(f.read_text(encoding="utf-8")))
             REGISTRY[spec.kind] = spec
+            LIBRARY[spec.kind] = spec.definition
             loaded.append(spec.kind)
         except Exception as e:  # noqa: BLE001 -- one bad file shouldn't sink startup
             loggr.warning("skip user node %s: %s", f.name, e)
