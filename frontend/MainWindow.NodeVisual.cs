@@ -247,6 +247,9 @@ public partial class MainWindow : Window
         var content = new StackPanel();
         content.Children.Add(titleBar);
         Action refreshLayout = () => { NodeCanvas.UpdateLayout(); RecomputeOffsets(box); UpdateWires(); };
+        // any height change (chips getting their types after a Run, a wired param's label, ...) moves the ports
+        // below it: re-measure this node's wire ends so wires stay on their dots
+        box.SizeChanged += (_, _) => { RecomputeOffsets(box); UpdateWires(); };
         Control? paramsPanel = BuildParams(node, refreshLayout);
         if (paramsPanel is not null) { content.Children.Add(paramsPanel); detail.Add(paramsPanel); }
         content.Children.Add(body);
