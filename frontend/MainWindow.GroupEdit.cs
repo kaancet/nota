@@ -19,9 +19,10 @@ public partial class MainWindow : Window
     // The interface (inputs/outputs) lives in the definition, so undo inside a group restores it with the canvas.
     // ponytail: one level only (no nested groups, D7); a stack so nesting can come later.
 
-    private sealed record GroupScope(string Kind, string ParentJson, List<string> Undo, List<string> Redo,
-                                     Dictionary<string, JsonElement> ParentResults, double Zoom, double PanX, double PanY,
-                                     List<(bool Input, string Old, string New)> Renames);
+    private sealed record GroupScope(string Kind, string InstanceId, string ParentJson, List<string> Undo, List<string> Redo,
+                                     Dictionary<string, JsonElement> ParentResults, JsonElement ParentRunDoc,
+                                     double Zoom, double PanX, double PanY, List<(bool Input, string Old, string New)> Renames,
+                                     string Before = "");
 
     private readonly List<GroupScope> _scopes = new();
     private GroupScope? Scope => _scopes.Count > 0 ? _scopes[^1] : null;
@@ -82,11 +83,12 @@ public partial class MainWindow : Window
             SetStatus("this group's definition has no `edges` (not in .nota form): can't open it", StatusKind.Warning);
             return;
         }
-        _scopes.Add(new GroupScope(kind, SerializeGraph(), new(_undo), new(_redo), _results,
+        _scopes.Add(new GroupScope(kind, inst.Id, SerializeGraph(), new(_undo), new(_redo), _results, _lastRunDoc,
                                    _zoom.ScaleX, _pan.X, _pan.Y, new()));
         _undo.Clear();
         _redo.Clear();
         LoadInner();
+        _scopes[^1] = Scope! with { Before = CanvasDef() };   // what leaving compares against: same form, real edits only
         ZoomToFit(_nodes.ToList());
         UpdateBreadcrumb();
         SetStatus($"editing {GroupDef(kind)["name"]} · Shift+Tab or Main (top left) to leave", StatusKind.Neutral);
@@ -98,11 +100,10 @@ public partial class MainWindow : Window
     {
         if (Scope is not GroupScope s) return;
         if (_busy) { SetStatus("busy — wait for the run to finish", StatusKind.Warning); return; }
-        string before = JsonSerializer.Deserialize<SavedGraph>(s.ParentJson)!.groups is { } g && g.TryGetValue(s.Kind, out JsonElement d)
-            ? d.GetRawText() : "";
-        CommitGroup(GroupDef(s.Kind), reload: false);
-        bool changed = _groups[s.Kind].GetRawText() != before;
+        bool changed = CanvasDef() != s.Before;
+        if (changed) CommitGroup(GroupDef(s.Kind), reload: false);
         string parent = ParentWithGroups(s);
+        int lost = LostWires(JsonSerializer.Deserialize<SavedGraph>(parent)!, s.Kind);
         _scopes.RemoveAt(_scopes.Count - 1);
 
         _restoring = true;
@@ -110,12 +111,24 @@ public partial class MainWindow : Window
         _undo.Clear(); _undo.AddRange(s.Undo);
         _redo.Clear(); _redo.AddRange(s.Redo);
         if (changed) { _undo.Add(s.ParentJson); _redo.Clear(); }   // one "edit group" step in the parent (R6)
-        else { _results = s.ParentResults; RefreshHighlights(); RefreshOutput(); }   // nothing changed: keep the last run
+        else { _results = s.ParentResults; _lastRunDoc = s.ParentRunDoc; RefreshHighlights(); RefreshOutput(); }   // nothing changed: keep the last run (Q5: runs inside are dropped)
         _zoom.ScaleX = _zoom.ScaleY = s.Zoom;
         _pan.X = s.PanX;
         _pan.Y = s.PanY;
         UpdateBreadcrumb();
-        SetStatus(changed ? $"left {GroupDef(s.Kind)["name"]} · group updated" : $"left {GroupDef(s.Kind)["name"]}", StatusKind.Neutral);
+        string left = $"left {GroupDef(s.Kind)["name"]}" + (changed ? " · group updated" : "");
+        if (lost > 0) SetStatus($"{left} · {lost} outside wire(s) removed (deleted inputs/outputs)", StatusKind.Warning);
+        else SetStatus(left, StatusKind.Neutral);
+    }
+
+    // the parent's wires on this group's nodes whose input/output is gone from the interface: LoadGraph skips them
+    private int LostWires(SavedGraph parent, string kind)
+    {
+        JsonObject def = GroupDef(kind);
+        List<string> ins = FaceNames(def, true), outs = FaceNames(def, false);
+        var ids = parent.nodes.Where(n => n.kind == kind).Select(n => n.id).ToHashSet();
+        return parent.edges.Count(e => (ids.Contains(e.targetId) && !ins.Contains(e.targetIn))
+                                    || (ids.Contains(e.sourceId) && !outs.Contains(e.sourceOut)));
     }
 
     // the open group's inner graph onto the canvas (enter, and after every interface change)
@@ -131,13 +144,133 @@ public partial class MainWindow : Window
     // canvas + `def` (name/doc/interface) -> the group's definition; the backend checks it and re-types the group node
     private void CommitGroup(JsonObject def, bool reload)
     {
-        def["nodes"] = JsonSerializer.SerializeToNode(
-            _nodes.Select(n => new SavedNode(n.Id, n.Type.Kind, n.X, n.Y, n.Params, n.Collapsed)).ToList());
-        def["edges"] = JsonSerializer.SerializeToNode(
-            _edges.Where(e => e.SourceOut != Plus && e.TargetIn != Plus)
-                  .Select(e => new SavedEdge(e.SourceId, e.SourceOut, e.TargetId, e.TargetIn)).ToList());
+        def["nodes"] = JsonSerializer.SerializeToNode(CanvasNodes());
+        def["edges"] = JsonSerializer.SerializeToNode(CanvasEdges());
         AddGroup(Scope!.Kind, JsonSerializer.SerializeToElement(def));
         if (reload) LoadInner();
+    }
+
+    // the open group's definition with the canvas as its graph, as text: compared on leave to see if anything changed
+    private string CanvasDef()
+    {
+        JsonObject d = GroupDef(Scope!.Kind);
+        d["nodes"] = JsonSerializer.SerializeToNode(CanvasNodes());
+        d["edges"] = JsonSerializer.SerializeToNode(CanvasEdges());
+        return d.ToJsonString();
+    }
+
+    private List<SavedNode> CanvasNodes() =>
+        _nodes.Select(n => new SavedNode(n.Id, n.Type.Kind, n.X, n.Y, new(n.Params), n.Collapsed)).ToList();
+
+    private List<SavedEdge> CanvasEdges() => _edges.Where(e => e.SourceOut != Plus && e.TargetIn != Plus)
+        .Select(e => new SavedEdge(e.SourceId, e.SourceOut, e.TargetId, e.TargetIn)).ToList();
+
+    // --- M7d: inline a group node (Run inside a group, Alt+G) ---
+
+    // ids of inner nodes in the graph that runs while inside a group ("" at the top level)
+    private string ScopePrefix => Scope is null ? "" : Scope.InstanceId + "/";
+
+    // what the backend runs (and chips ask about): the canvas, or inside a group the whole file with the group node
+    // you entered through inlined, so inner nodes get its real data (R2). `targets` + their ancestors only, if given.
+    // ponytail: other nodes of the same group run its last committed definition, not the canvas.
+    private object ScopedDoc(IEnumerable<NodeInstance>? targets = null)
+    {
+        if (Scope is not GroupScope s) return BuildGraphDoc(targets is null ? null : WithAncestors(targets));
+        SavedGraph root = JsonSerializer.Deserialize<SavedGraph>(ParentWithGroups(s))!;
+        string pre = ScopePrefix;
+        (SavedGraph g, _) = Inline(root, s.InstanceId, CanvasNodes(), CanvasEdges(), GroupDef(s.Kind), id => pre + id, place: false);
+        HashSet<string>? keep = targets?.Select(n => pre + n.Id).ToHashSet();
+        for (int before = -1; keep is not null && before != keep.Count;)
+        {
+            before = keep.Count;
+            keep.UnionWith(g.edges.Where(e => keep.Contains(e.targetId)).Select(e => e.sourceId).ToList());
+        }
+        return new
+        {
+            nodes = g.nodes.Where(n => keep is null || keep.Contains(n.id)).Select(n => (object)new
+            {
+                id = n.id, kind = n.kind, @params = n.@params,
+                inputs = g.edges.Where(e => e.targetId == n.id).GroupBy(e => e.targetIn)
+                                .ToDictionary(k => k.Key, k => k.Select(e => new[] { e.sourceId, e.sourceOut }).ToList()),
+            }).ToList(),
+            groups = g.groups,
+        };
+    }
+
+    // `g` with group node `instId` replaced by the group's inner nodes (`inner`/`innerEdges`, Group I/O dropped):
+    // a Group Input wire takes the group node's incoming wires on that input, else its value (else the interface
+    // default) goes into the inner param; a Group Output wire takes the group node's outgoing wires on that output.
+    // `newId` names the inner nodes; `place` centres them on the group node. Returns the outside wires dropped
+    // because their output isn't wired inside (Q3).
+    // ponytail: an input wired straight to an output passes only wires, not a value.
+    private static (SavedGraph, int Dropped) Inline(SavedGraph g, string instId, List<SavedNode> inner, List<SavedEdge> innerEdges,
+                                                    JsonObject def, Func<string, string> newId, bool place)
+    {
+        SavedNode inst = g.nodes.First(n => n.id == instId);
+        var gi = inner.Where(n => n.kind == "io.group_input").Select(n => n.id).ToHashSet();
+        var go = inner.Where(n => n.kind == "io.group_output").Select(n => n.id).ToHashSet();
+        List<SavedNode> body = inner.Where(n => !gi.Contains(n.id) && !go.Contains(n.id)).ToList();
+        var ids = body.ToDictionary(n => n.id, n => newId(n.id));
+        double dx = place && body.Count > 0 ? inst.x - body.Average(n => n.x) : 0;
+        double dy = place && body.Count > 0 ? inst.y - body.Average(n => n.y) : 0;
+        var added = body.Select(n => n with { id = ids[n.id], x = n.x + dx, y = n.y + dy, @params = new(n.@params) })
+                        .ToDictionary(n => n.id);
+        List<SavedNode> nodes = g.nodes.Where(n => n.id != instId).Concat(added.Values).ToList();
+        List<SavedEdge> into = g.edges.Where(e => e.targetId == instId).ToList();
+        List<SavedEdge> outOf = g.edges.Where(e => e.sourceId == instId).ToList();
+        List<SavedEdge> edges = g.edges.Where(e => e.targetId != instId && e.sourceId != instId).ToList();
+        var defaults = FaceList(def, true).ToDictionary(x => x!["name"]!.GetValue<string>(), x => x!["default"]);
+        var used = new HashSet<string>();   // group outputs wired inside
+
+        foreach (SavedEdge e in innerEdges)
+        {
+            bool fromGi = gi.Contains(e.sourceId), toGo = go.Contains(e.targetId);
+            if ((!fromGi && !ids.ContainsKey(e.sourceId)) || (!toGo && !ids.ContainsKey(e.targetId))) continue;
+            var srcs = fromGi ? into.Where(w => w.targetIn == e.sourceOut).Select(w => (w.sourceId, w.sourceOut)).ToList()
+                              : new() { (ids[e.sourceId], e.sourceOut) };
+            var tgts = toGo ? outOf.Where(w => w.sourceOut == e.targetIn).Select(w => (w.targetId, w.targetIn)).ToList()
+                            : new() { (ids[e.targetId], e.targetIn) };
+            if (toGo) used.Add(e.targetIn);
+            if (fromGi && srcs.Count == 0 && !toGo)
+            {
+                object? v = inst.@params.TryGetValue(e.sourceOut, out object? pv) && pv is not null ? pv
+                          : defaults.GetValueOrDefault(e.sourceOut) is JsonNode dn ? dn.Deserialize<JsonElement>() : null;
+                if (v is not null) added[ids[e.targetId]].@params[e.targetIn] = v;
+            }
+            foreach (var s in srcs)
+                foreach (var t in tgts)
+                    edges.Add(new SavedEdge(s.Item1, s.Item2, t.Item1, t.Item2));
+        }
+        return (g with { nodes = nodes, edges = edges }, outOf.Count(w => !used.Contains(w.sourceOut)));
+    }
+
+    // Cmd+Shift+G: the selected group nodes become their inner nodes again (one undo step); definitions stay in the file (Q2)
+    private void OnUngroup(object? sender, EventArgs e)
+    {
+        if (Scope is not null) { SetStatus("ungroup: leave the group first (Shift+Tab)", StatusKind.Warning); return; }
+        List<NodeInstance> sel = _selNodes.Select(b => b.Tag).OfType<NodeInstance>()
+                                          .Where(n => n.Type.Kind.StartsWith("composite.")).ToList();
+        if (sel.Count == 0) { SetStatus("ungroup: select a group node first", StatusKind.Warning); return; }
+        if (sel.Any(n => !_groups.ContainsKey(n.Type.Kind) || GroupDef(n.Type.Kind)["edges"] is not JsonArray))
+        {
+            SetStatus("ungroup: a library group can't be ungrouped here yet", StatusKind.Warning);
+            return;
+        }
+        Snapshot();
+        SavedGraph g = BuildSavedGraph();
+        int before = g.nodes.Count, dropped = 0;
+        foreach (NodeInstance inst in sel)
+        {
+            JsonObject def = GroupDef(inst.Type.Kind);
+            (g, int d) = Inline(g, inst.Id, def["nodes"].Deserialize<List<SavedNode>>() ?? new(),
+                                def["edges"].Deserialize<List<SavedEdge>>() ?? new(), def, _ => $"n{_nextId++}•", place: true);
+            dropped += d;
+        }
+        _restoring = true;
+        try { LoadGraph(JsonSerializer.Serialize(g)); } finally { _restoring = false; }
+        string msg = $"ungrouped {sel.Count} group node(s) · {g.nodes.Count - before + sel.Count} nodes back";
+        if (dropped > 0) SetStatus($"{msg} · {dropped} wire(s) dropped (output not wired inside)", StatusKind.Warning);
+        else SetStatus(msg, StatusKind.Success);
     }
 
     // the parent graph with the current groups and this group's renames (its nodes' wires and param values follow)

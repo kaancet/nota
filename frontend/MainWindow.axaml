@@ -36,6 +36,7 @@
                         <NativeMenuItem Header="Copy" Click="OnCopy"/>
                         <NativeMenuItem Header="Paste" Click="OnPaste"/>
                         <NativeMenuItem Header="Group into Node" Gesture="Cmd+G" Click="OnGroupNodes"/>
+                        <NativeMenuItem Header="Ungroup" Gesture="Cmd+Shift+G" Click="OnUngroup"/>
                         <NativeMenuItem Header="Import Python Function as Node…" Click="OnImportNode"/>
                         <NativeMenuItem Header="Add Analysis">
                             <NativeMenuItem.Menu>
