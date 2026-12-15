@@ -343,7 +343,10 @@ def build_spec(fn: Callable, kind: str, category: str, is_method: bool, namespac
     for p in pspecs:
         p.doc = param_docs.get(p.name, "")
 
-    outputs = [PortSpec("out", _classify(sig.return_annotation))]
+    ret = sig.return_annotation
+    # `-> Self` (a string under polars' future annotations) is the receiver's type; typing.Self needs 3.11
+    rtype = ftype if is_method and str(ret) in ("Self", "typing.Self") else _classify(ret)
+    outputs = [PortSpec("out", rtype)]
     doc = (inspect.getdoc(fn) or "").split("\n\n")[0]
     return NodeSpec(
         kind, category, is_method, fn, slots, inputs, pspecs, outputs, doc, examples, _doc_url(kind), namespace

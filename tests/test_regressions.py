@@ -227,3 +227,10 @@ def test_long_to_wide_reports_dropped_values_and_handles_two_columns(tmp_path):
     wide = REGISTRY["simple.long_to_wide"].invoke({"frame": [two]}, params).collect()
     assert wide.to_dicts() == [{"a": 1, "b": 2}]
     assert REGISTRY["simple.long_to_wide"].invoke({"frame": [two]}, {**params, "index": "group"}).collect().height == 2
+
+
+def test_self_return_is_receiver_type():
+    # polars annotates some methods `-> Self`; they showed a scalar output port (_misc/BUG-self-return-type.md)
+    from nota.core.registry import REGISTRY
+    assert REGISTRY["Series.sort"].outputs[0].type == "series"
+    assert REGISTRY["Series.rolling_mean_by"].outputs[0].type == "series"
