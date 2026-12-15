@@ -35,7 +35,7 @@
                         <NativeMenuItem Header="Find Node…" Gesture="Cmd+K" Click="OnFindNode"/>
                         <NativeMenuItem Header="Copy" Click="OnCopy"/>
                         <NativeMenuItem Header="Paste" Click="OnPaste"/>
-                        <NativeMenuItem Header="Group into Node…" Gesture="Cmd+G" Click="OnGroupNodes"/>
+                        <NativeMenuItem Header="Group into Node" Gesture="Cmd+G" Click="OnGroupNodes"/>
                         <NativeMenuItem Header="Import Python Function as Node…" Click="OnImportNode"/>
                         <NativeMenuItem Header="Add Analysis">
                             <NativeMenuItem.Menu>

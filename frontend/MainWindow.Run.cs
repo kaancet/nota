@@ -29,7 +29,8 @@ public partial class MainWindow : Window
     // --- run: serialize the graph, send it to the backend, show results ---
 
     // the graph-doc: nodes with their kind + inputs (edges live on the target). Shared by run/run-to-node.
-    private object BuildGraphDoc(IEnumerable<NodeInstance>? only = null) => new { nodes = GraphNodes(only ?? _nodes) };
+    // groups (protocol 2.0): every doc carries the file's group definitions; the backend registers them per request
+    private object BuildGraphDoc(IEnumerable<NodeInstance>? only = null) => new { nodes = GraphNodes(only ?? _nodes), groups = _groups };
 
     private List<object> GraphNodes(IEnumerable<NodeInstance> nodes) => nodes
         .Select(n => (object)new { id = n.Id, kind = n.Type.Kind, @params = n.Params, inputs = InputsFor(n) }).ToList();
