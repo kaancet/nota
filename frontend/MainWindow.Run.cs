@@ -59,6 +59,11 @@ public partial class MainWindow : Window
     private async Task RunAll(IEnumerable<NodeInstance>? targets = null)
     {
         if (_busy) return;   // a run is already in flight (Run is disabled; Cmd+R lands here)
+        if (Scope is not null)   // ponytail: M7d runs the root graph with this group inlined
+        {
+            SetStatus("Run inside a group comes next: leave the group (Shift+Tab) to run", StatusKind.Warning);
+            return;
+        }
         int gen = _runGen;
         try
         {

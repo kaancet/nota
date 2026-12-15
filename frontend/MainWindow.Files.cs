@@ -22,7 +22,7 @@ public partial class MainWindow : Window
 
     private bool HasUnsavedWork()
     {
-        SavedGraph g = BuildSavedGraph();
+        SavedGraph g = RootGraph();
         return (g.nodes.Count > 0 || g.boxes is { Count: > 0 }) && JsonSerializer.Serialize(g, SaveOpts) != _cleanState;
     }
 
@@ -87,6 +87,7 @@ public partial class MainWindow : Window
         if (!await ConfirmDiscard()) return;
         foreach (PlotWindow w in _plotWindows.Values.ToList()) w.Close();
         _undo.Clear(); _redo.Clear(); _colTypes.Clear();
+        DropScopes();
         ClearGraph();
         SetGroups(null);
         _nextId = 0; _boxColorIdx = 0;
@@ -102,7 +103,9 @@ public partial class MainWindow : Window
         try
         {
             string json = await File.ReadAllTextAsync(path);
-            if (!await ConfirmDiscard() || !LoadGraph(json)) return;
+            if (!await ConfirmDiscard()) return;
+            DropScopes();
+            if (!LoadGraph(json)) return;
             _cleanState = SerializeGraph();
             Remember(path);
         }

@@ -35,6 +35,12 @@ public partial class MainWindow : Window
         if (e.Source is Control c && c.FindAncestorOfType<TextBox>(includeSelf: true) is not null) return;
         if (e.Source is Control c2 && c2.FindAncestorOfType<ComboBox>(includeSelf: true) is not null) return;
         if (!e.GetCurrentPoint(box).Properties.IsLeftButtonPressed) return;   // right button = pan (tunnel)
+        if (e.ClickCount == 2 && box.Tag is NodeInstance gn && gn.Type.Kind.StartsWith("composite."))
+        {
+            EnterGroup(gn);   // double-click a group node: edit it
+            e.Handled = true;
+            return;
+        }
         NodeCanvas.Focus();   // grabbing the node body commits + deselects any open param field
         Point local = e.GetPosition(box);
         bool sizable = box.Tag is NodeInstance { Collapsed: false };   // collapsed node: drag only

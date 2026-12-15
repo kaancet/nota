@@ -84,6 +84,7 @@ public partial class MainWindow : Window
             {
                 Snapshot();
                 AddWire(_wireSourceDot!, targetDot);
+                AfterWire(_wireSource, target);   // a wire to/from a + socket adds a group input/output
             }
             else
                 SetStatus(ReferenceEquals(_wireSource.Node, target.Node) ? "can't connect a node to itself"

@@ -118,6 +118,15 @@
             <Border Grid.Row="0" x:Name="CanvasViewport" Background="{DynamicResource NotaCanvas}" ClipToBounds="True">
                 <Grid>
                     <Canvas x:Name="NodeCanvas" Background="Transparent" Focusable="True"/>
+                    <!-- inside a group: Main › group name; Main leaves (MainWindow.GroupEdit.cs) -->
+                    <Border x:Name="Breadcrumb" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top"
+                            Margin="8" Padding="6,3" CornerRadius="4" Background="{DynamicResource NotaSurface}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button Content="Main" Padding="6,1" Click="OnLeaveGroup"/>
+                            <TextBlock Text="›" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="BreadcrumbGroup" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </Border>
                     <TextBlock x:Name="EmptyHint" IsHitTestVisible="False"
                                HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                                Foreground="{DynamicResource NotaSubtext}" FontSize="13"

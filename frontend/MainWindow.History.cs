@@ -135,8 +135,8 @@ public partial class MainWindow : Window
         var map = new Dictionary<string, NodeInstance>();    // old id -> new instance
         foreach (SavedNode sn in clip.nodes)
         {
-            NodeType? type = _allTypes.FirstOrDefault(t => t.Kind == sn.kind);
-            if (type is null) continue;                      // unknown kind -> skip
+            NodeType? type = IsGroupIo(sn.kind) ? null : _allTypes.FirstOrDefault(t => t.Kind == sn.kind);
+            if (type is null) continue;                      // unknown kind (or a Group Input/Output: one per group) -> skip
             string newId = $"n{_nextId++}•";
             map[sn.id] = AddNode(type, sn.x + 40, sn.y + 40, newId, sn.@params, sn.collapsed);
         }
