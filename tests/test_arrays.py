@@ -6,7 +6,7 @@ import pytest
 import xarray as xr
 from helpers import _test_array, covers
 
-from nota.nodes.arrays import (from_list_column, from_table, read_netcdf, read_numpy, to_table, write_netcdf,
+from nota.nodes.arrays import (from_list_column, from_frame, read_netcdf, read_numpy, to_frame, write_netcdf,
                                write_numpy)
 
 
@@ -53,28 +53,28 @@ def test_netcdf_keeps_coordinates_and_boolean_labels(tmp_path):
     assert back.coords["opto"].dtype == bool
 
 
-@covers("array.from_table")
-@covers("array.to_table")
+@covers("array.from_frame")
+@covers("array.to_frame")
 def test_table_to_array_and_back():
     t = pl.LazyFrame({"trial": [1, 1, 2, 2], "time": [0.0, 0.1, 0.0, 0.1], "v": [1.0, 2.0, 3.0, 4.0],
                       "opto": [True, True, False, False]})
-    da = from_table(t, dimensions="trial, time", value="v", labels="opto")
+    da = from_frame(t, dimensions="trial, time", value="v", labels="opto")
     assert da.dims == ("trial", "time") and da.coords["opto"].dims == ("trial",)
     assert da.sel(trial=2, time=0.1).item() == 4.0
-    back = to_table(da).collect().sort("trial", "time")
+    back = to_frame(da).collect().sort("trial", "time")
     assert back.select("trial", "time", "v", "opto").equals(t.collect())
 
 
-def test_from_table_errors_and_missing_combinations():
+def test_from_frame_errors_and_missing_combinations():
     t = pl.LazyFrame({"a": [1, 1, 2], "b": [0, 1, 0], "v": [1, 2, 3], "w": [5, 6, 7]})
-    da = from_table(t, dimensions="a, b", value="v")
+    da = from_frame(t, dimensions="a, b", value="v")
     assert np.isnan(da.sel(a=2, b=1).item()) and da.dtype == np.float64   # a missing combination -> decimals
     with pytest.raises(ValueError, match="each a pair|each a combination|must appear once"):
-        from_table(t, dimensions="a", value="v")
+        from_frame(t, dimensions="a", value="v")
     with pytest.raises(ValueError, match="label column 'w' changes within every a and every b"):
-        from_table(t.with_columns(w=pl.Series([5, 6, 7])), dimensions="a, b", value="v", labels="w")
+        from_frame(t.with_columns(w=pl.Series([5, 6, 7])), dimensions="a, b", value="v", labels="w")
     with pytest.raises(ValueError, match="no column named 'zz'"):
-        from_table(t, dimensions="a, zz", value="v")
+        from_frame(t, dimensions="a, zz", value="v")
 
 
 @covers("array.from_list_column")

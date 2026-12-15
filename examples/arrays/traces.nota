@@ -50,7 +50,7 @@
     },
     {
       "id": "tab",
-      "kind": "array.to_table",
+      "kind": "array.to_frame",
       "x": 380,
       "y": 420,
       "params": {

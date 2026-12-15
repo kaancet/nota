@@ -154,9 +154,9 @@ COMMON: dict[str, tuple[str, str]] = {
     "sink.write_numpy": ("Sink", "Write NumPy file"),
     "sink.write_netcdf": ("Sink", "Write NetCDF"),
     # Array: labelled n-D arrays (protocol 1.10)
-    "array.from_table": ("Array", "Table → array"),
+    "array.from_frame": ("Array", "Frame → array"),
     "array.from_list_column": ("Array", "List column → array"),
-    "array.to_table": ("Array", "Array → table"),
+    "array.to_frame": ("Array", "Array → frame"),
     "sink.write_excel": ("Sink", "Write Excel"),
     "sink.write_ods": ("Sink", "Write ODS"),
     "sink.write_ndjson": ("Sink", "Write NDJSON"),
@@ -226,10 +226,10 @@ WIDGETS: dict[str, dict[str, str]] = {
     "sink.plot.hist1D": {"bins": "text"},  # numbers, so no column autocomplete
     "source.numpy": {"dimensions": "text", "key": "text"},
     "source.netcdf": {"variable": "text"},
-    "array.from_table": {"dimensions": "columns", "value": "column", "labels": "columns"},
+    "array.from_frame": {"dimensions": "columns", "value": "column", "labels": "columns"},
     "array.from_list_column": {"column": "column", "row_values": "column", "labels": "columns",
                                "row_dimension": "text", "sample_dimension": "text"},
-    "array.to_table": {"value_name": "text"},
+    "array.to_frame": {"value_name": "text"},
 }
 
 
@@ -258,9 +258,9 @@ ALIASES: dict[str, list[str]] = {
     "sink.write_parquet": ["export", "save parquet"],
     "source.numpy": ["npy", "npz", "numpy", "matrix", "suite2p"],
     "source.netcdf": ["nc", "netcdf", "xarray", "hdf5"],
-    "array.from_table": ["to xarray", "matrix", "tensor", "pivot to array"],
+    "array.from_frame": ["to xarray", "matrix", "tensor", "pivot to array"],
     "array.from_list_column": ["traces", "stack lists", "trial by time"],
-    "array.to_table": ["to dataframe", "to polars", "flatten", "long"],
+    "array.to_frame": ["to dataframe", "to polars", "flatten", "long"],
     "sink.write_excel": ["export", "save excel"],
     "sink.write_ods": ["export", "save ods"],
     "sink.write_ndjson": ["export", "save ndjson"],
