@@ -26,7 +26,7 @@ public partial class MainWindow
 
         void Show(string r, string? c, Dictionary<string, int> idx)
         {
-            JsonElement? res = BackendRequest("array_view", new { node_id = id, @out = port, rows = r, columns = c, index = idx });
+            JsonElement? res = BackendRequest("array_view", new { node_id = ScopePrefix + id, @out = port, rows = r, columns = c, index = idx });
             if (res is null) return;   // busy or no backend: BackendRequest already said so
             if (!res.Value.TryGetProperty("result", out JsonElement v))
             {

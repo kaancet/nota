@@ -27,6 +27,7 @@ public partial class MainWindow : Window
         string port = p.TryGetProperty("outputs", out JsonElement outs) && outs.ValueKind == JsonValueKind.Object
             ? (_outPort.TryGetValue(id, out string? c) && outs.TryGetProperty(c, out _) ? c : outs.EnumerateObject().First().Name)
             : "out";
+        id = ScopePrefix + id;   // inside a group the last run used prefixed inner ids
         var nodes = _lastRunDoc.GetProperty("nodes").EnumerateArray().ToDictionary(n => n.GetProperty("id").GetString()!);
         // sink.preview caps rows with its own `n` -> export what feeds it
         while (nodes[id].GetProperty("kind").GetString() == "sink.preview")

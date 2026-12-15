@@ -59,16 +59,12 @@ public partial class MainWindow : Window
     private async Task RunAll(IEnumerable<NodeInstance>? targets = null)
     {
         if (_busy) return;   // a run is already in flight (Run is disabled; Cmd+R lands here)
-        if (Scope is not null)   // ponytail: M7d runs the root graph with this group inlined
-        {
-            SetStatus("Run inside a group comes next: leave the group (Shift+Tab) to run", StatusKind.Warning);
-            return;
-        }
         int gen = _runGen;
         try
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            JsonElement doc = JsonSerializer.SerializeToElement(BuildGraphDoc(targets is null ? null : WithAncestors(targets)));   // snapshot: params are mutable
+            string pre = ScopePrefix;   // inside a group: the file runs with this group inlined, inner ids prefixed
+            JsonElement doc = JsonSerializer.SerializeToElement(ScopedDoc(targets));   // snapshot: params are mutable
             JsonElement? rr = await BackendRequestAsync("run_graph", new { graph = doc });
             if (rr is null || gen != _runGen) return;   // graph was loaded/cleared meanwhile: drop stale results
             JsonElement resp = rr.Value;
@@ -85,10 +81,11 @@ public partial class MainWindow : Window
             double slowestMs = -1; string slowest = "";
             foreach (JsonProperty node in resp.GetProperty("result").EnumerateObject())
             {
-                _results[node.Name] = node.Value.Clone();
+                if (!node.Name.StartsWith(pre)) continue;   // inside a group: only the inner nodes are on the canvas
+                _results[node.Name[pre.Length..]] = node.Value.Clone();
                 if (node.Value.TryGetProperty("error", out _)) errors++;
                 if (node.Value.TryGetProperty("ms", out JsonElement m) && m.ValueKind == JsonValueKind.Number
-                    && m.GetDouble() > slowestMs) { slowestMs = m.GetDouble(); slowest = NodeLabel(node.Name); }
+                    && m.GetDouble() > slowestMs) { slowestMs = m.GetDouble(); slowest = NodeLabel(node.Name[pre.Length..]); }
             }
 
             long total = sw.ElapsedMilliseconds;   // wall-clock for the whole run (backend ms is per-node compute)
@@ -125,8 +122,8 @@ public partial class MainWindow : Window
         int gen = _runGen;
         try
         {
-            JsonElement doc = JsonSerializer.SerializeToElement(BuildGraphDoc());
-            JsonElement? rr = await BackendRequestAsync("preview", new { graph = doc, node_id = only.Id });
+            JsonElement doc = JsonSerializer.SerializeToElement(ScopedDoc());
+            JsonElement? rr = await BackendRequestAsync("preview", new { graph = doc, node_id = ScopePrefix + only.Id });
             if (rr is null || gen != _runGen) return;
             JsonElement resp = rr.Value;
             if (resp.TryGetProperty("error", out JsonElement topErr))

@@ -473,7 +473,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            JsonElement? r = BackendRequest("columns", new { graph = BuildGraphDoc(), node_id = node.Id });
+            JsonElement? r = BackendRequest("columns", new { graph = ScopedDoc(), node_id = ScopePrefix + node.Id });
             if (r is null || !r.Value.TryGetProperty("result", out JsonElement res) || res.ValueKind != JsonValueKind.Array)
                 return new List<string>();
             return res.EnumerateArray().Select(x => x.GetString() ?? "").Where(s => s.Length > 0).ToList();

@@ -91,7 +91,7 @@ public partial class MainWindow : Window
         var cols = new List<KeyValuePair<string, string>>();
         try
         {
-            JsonElement? r = BackendRequest("input_schema", new { graph = BuildGraphDoc(), node_id = node.Id });
+            JsonElement? r = BackendRequest("input_schema", new { graph = ScopedDoc(), node_id = ScopePrefix + node.Id });
             if (r is not null && r.Value.TryGetProperty("result", out JsonElement res) && res.ValueKind == JsonValueKind.Object)
             {
                 var seen = new HashSet<string>();
