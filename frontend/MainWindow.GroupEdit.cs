@@ -103,7 +103,7 @@ public partial class MainWindow : Window
         bool changed = CanvasDef() != s.Before;
         if (changed) CommitGroup(GroupDef(s.Kind), reload: false);
         string parent = ParentWithGroups(s);
-        int lost = LostWires(JsonSerializer.Deserialize<SavedGraph>(parent)!, s.Kind);
+        int lost = LostWires(JsonSerializer.Deserialize<SavedGraph>(parent)!, s.Kind, GroupDef(s.Kind));
         _scopes.RemoveAt(_scopes.Count - 1);
 
         _restoring = true;
@@ -122,9 +122,8 @@ public partial class MainWindow : Window
     }
 
     // the parent's wires on this group's nodes whose input/output is gone from the interface: LoadGraph skips them
-    private int LostWires(SavedGraph parent, string kind)
+    private static int LostWires(SavedGraph parent, string kind, JsonObject def)
     {
-        JsonObject def = GroupDef(kind);
         List<string> ins = FaceNames(def, true), outs = FaceNames(def, false);
         var ids = parent.nodes.Where(n => n.kind == kind).Select(n => n.id).ToHashSet();
         return parent.edges.Count(e => (ids.Contains(e.targetId) && !ins.Contains(e.targetIn))
@@ -381,6 +380,13 @@ public partial class MainWindow : Window
             var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             TextBox nb = CommitBox(name, "name", text => RenameItem(inputs, name, text.Trim()));
             nb.MinWidth = 120;
+            foreach ((string arrow, int delta) in new[] { ("↑", -1), ("↓", 1) })
+            {
+                var mv = new Button { Content = arrow, Padding = new Thickness(6, 0), IsEnabled = i + delta >= 0 && i + delta < list.Count };
+                ToolTip.SetTip(mv, delta < 0 ? "move up (earlier on the group node)" : "move down");
+                mv.Click += (_, _) => MoveItem(inputs, name, delta);
+                line.Children.Add(mv);
+            }
             var del = new Button { Content = "✕", Padding = new Thickness(6, 0) };
             ToolTip.SetTip(del, "remove (its wires inside the group go too)");
             del.Click += (_, _) => RemoveItem(inputs, name);
@@ -458,6 +464,20 @@ public partial class MainWindow : Window
                                      : ioIds.Contains(e.TargetId) && e.TargetIn == name);
         CommitGroup(def, reload: true);
         ReselectIo(io);
+    }
+
+    // reorder: the group node's ports/params and the Group I/O sockets follow the interface order
+    private void MoveItem(bool inputs, string name, int delta)
+    {
+        Snapshot();
+        JsonObject def = GroupDef(Scope!.Kind);
+        JsonArray list = FaceList(def, inputs);
+        JsonNode item = list.First(x => x!["name"]!.GetValue<string>() == name)!;
+        int i = list.IndexOf(item);
+        list.RemoveAt(i);
+        list.Insert(i + delta, item);
+        CommitGroup(def, reload: true);
+        ReselectIo(inputs ? "io.group_input" : "io.group_output");
     }
 
     private bool SetItem(bool inputs, string name, string field, JsonNode? value)

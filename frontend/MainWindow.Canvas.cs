@@ -80,6 +80,8 @@ public partial class MainWindow : Window
         NodeInstance? only = SoleNode();
         InfoArea.Content = only is not null && Scope is not null && IsGroupIo(only.Type.Kind)
             ? BuildInterfaceEditor(only.Type.Kind == "io.group_input")   // inside a group: edit its interface
+            : only is not null && only.Type.Kind.StartsWith("composite.") && _groups.ContainsKey(only.Type.Kind)
+            ? new StackPanel { Children = { BuildInfo(only.Type), GroupLibraryButtons(only) } }   // library commands (M8b)
             : only is not null
             ? BuildInfo(only.Type)
             : new TextBlock
