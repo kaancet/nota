@@ -246,3 +246,24 @@ def test_plot_data_feeds_a_stats_node():
     g.connect("src", "box", "frame")
     g.connect("box", "tk", "data", out="data")
     assert run(g)["tk"].collect().height == 1   # one pair: a vs b
+
+
+def test_contour_on_scattered_rows_says_it_needs_a_grid():
+    # trials.csv-like rows (every x, y new) made an empty figure: "y: min has to be bigger than max" in the plot window
+    from nota.nodes.plots import plot_contour
+
+    df = pl.DataFrame({"a": [0.1, 0.5, 0.9, 0.3, 0.7], "b": [470.0, 457, 526, 609, 498], "c": [3.1, 3.3, 3.2, 2.9, 3.4]})
+    with pytest.raises(ValueError, match="don't form a grid: 5 rows for 5 × 5 grid points"):
+        plot_contour(df, x="a", y="b", z="c")
+
+
+def test_joint_with_data_dots_have_hover():
+    # the dots joint draws for with_data had no hover tooltips
+    from bokeh.models import HoverTool
+
+    from nota.nodes.plots import plot_joint
+
+    df = pl.DataFrame({"a": [1.0, 2, 3, 4, 2, 3, 4, 6], "b": [2.0, 1, 4, 3, 5, 3, 6, 4]})
+    fig = plot_joint(df, x="a", y="b", kind="kde", with_data=True)["figure"][0]
+    hovered = {type(r.glyph).__name__ for h in fig.select({"type": HoverTool}) for r in h.renderers}
+    assert "Scatter" in hovered

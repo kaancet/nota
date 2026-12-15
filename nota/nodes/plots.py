@@ -587,6 +587,14 @@ def _grid(frame: pl.LazyFrame, x: str, y: str, z: str) -> tuple:
         raise ValueError(f"each {x}, {y} pair must appear once: summarize the table first")
     xs, xi = np.unique(df[x].to_numpy(), return_inverse=True)
     ys, yi = np.unique(df[y].to_numpy(), return_inverse=True)
+    # ponytail: a grid = rows for at least a quarter of the x × y points. Scattered rows (every x and y new) leave
+    # nothing to contour, and their n × n grid can be too big to allocate.
+    if len(xs) * len(ys) > 4 * len(df):
+        raise ValueError(
+            f"{x} and {y} don't form a grid: {len(df)} rows for {len(xs)} × {len(ys)} grid points. A contour plot "
+            f"needs one row per grid point, for example the mean {z} per rounded {x} and {y}. "
+            "For scattered points use a 2-D histogram (kind kde)."
+        )
     grid = np.full((len(ys), len(xs)), np.nan)  # missing grid points stay empty
     grid[yi, xi] = df[z].cast(pl.Float64).to_numpy()
     return grid, xs, ys
@@ -750,6 +758,7 @@ def plot_joint(
             else {"color": "#011630"}
         )  # grouped dots take their group's color
         _bv.plot_scatter(
-            x, y, data=out["data"].collect(), ax=main, alpha=0.5, **{k: v for k, v in dots.items() if v is not None}
+            x, y, data=out["data"].collect(), ax=main, alpha=0.5, hover_annotate=True,
+            **{k: v for k, v in dots.items() if v is not None},
         )
     return out
