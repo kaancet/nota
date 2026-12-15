@@ -448,6 +448,7 @@ public partial class MainWindow : Window
     private NodeInstance AddNode(NodeType type, double x, double y, string id,
                                  Dictionary<string, object?>? initParams = null, bool collapsed = false)
     {
+        EmbedFromLibrary(type.Kind);   // a library group: its definition is copied into the file (M8b)
         var instance = new NodeInstance(id, type, x, y) { Collapsed = collapsed };
         if (initParams is not null)
             foreach (KeyValuePair<string, object?> kv in initParams)

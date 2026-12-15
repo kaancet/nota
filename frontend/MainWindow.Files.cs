@@ -105,8 +105,10 @@ public partial class MainWindow : Window
             string json = await File.ReadAllTextAsync(path);
             if (!await ConfirmDiscard()) return;
             DropScopes();
+            _embedded = 0;
             if (!LoadGraph(json)) return;
-            _cleanState = SerializeGraph();
+            _cleanState = _embedded > 0 ? "" : SerializeGraph();   // library groups copied in: the file changed (Q6)
+            if (_embedded > 0) SetStatus($"loaded · library group(s) copied into this file: save to keep them", StatusKind.Warning);
             Remember(path);
         }
         catch (Exception ex)

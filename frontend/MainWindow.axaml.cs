@@ -307,8 +307,14 @@ public partial class MainWindow : Window
             if (r is null) return;
             JsonElement response = r.Value;
             var types = new List<NodeType>();
+            _library.Clear();
+            _libTypes.Clear();
             foreach (JsonElement node in response.GetProperty("result").EnumerateArray())
-                types.Add(ParseNodeType(node));
+            {
+                NodeType t = ParseNodeType(node);
+                types.Add(t);
+                ReadLibrary(node, t);   // library groups (2.1): their definitions, for insert/update
+            }
 
             _allTypes = types;
             RebuildPalette(SearchBox.Text ?? "");

@@ -24,6 +24,7 @@ public partial class MainWindow : Window
         foreach (string k in _groups.Keys.Where(k => groups is null || !groups.ContainsKey(k)).ToList())
         {
             _allTypes.RemoveAll(t => t.Kind == k);
+            if (_libTypes.TryGetValue(k, out NodeType? lt)) _allTypes.Add(lt);   // the library's entry comes back
             _groupSrc.Remove(k);
         }
         _groups = new();
