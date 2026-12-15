@@ -78,7 +78,9 @@ public partial class MainWindow : Window
     private void SyncPanels()
     {
         NodeInstance? only = SoleNode();
-        InfoArea.Content = only is not null
+        InfoArea.Content = only is not null && Scope is not null && IsGroupIo(only.Type.Kind)
+            ? BuildInterfaceEditor(only.Type.Kind == "io.group_input")   // inside a group: edit its interface
+            : only is not null
             ? BuildInfo(only.Type)
             : new TextBlock
             {

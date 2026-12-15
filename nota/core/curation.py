@@ -30,6 +30,7 @@ _HIDE_SUBSTR = (
     "LazyFrame.profile",
     "sink_",
     "write_",  # write_* covered by sink.* nodes
+    "io.group_",  # Group Input/Output: one each inside a group, drawn by the group editor
 )
 
 

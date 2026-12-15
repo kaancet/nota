@@ -56,7 +56,7 @@ public partial class MainWindow : Window
         });
         if (file is null) return false;   // cancelled
 
-        SavedGraph doc = BuildSavedGraph();
+        SavedGraph doc = RootGraph();   // the whole file, also while inside a group
         try
         {
             await using (Stream stream = await file.OpenWriteAsync())
@@ -145,7 +145,7 @@ public partial class MainWindow : Window
         int skipped = 0;
         foreach (SavedNode sn in doc.nodes)
         {
-            NodeType? type = _allTypes.FirstOrDefault(t => t.Kind == sn.kind);
+            NodeType? type = TypeOf(sn.kind);   // Group Input/Output: sockets from the open group (GroupEdit.cs)
             if (type is null) { skipped++; continue; }   // kind no longer in the manifest
             byId[sn.id] = AddNode(type, sn.x, sn.y, sn.id, sn.@params, sn.collapsed);
             BumpNextId(sn.id);

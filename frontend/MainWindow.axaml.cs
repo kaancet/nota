@@ -348,11 +348,22 @@ public partial class MainWindow : Window
             if (e.Key == Key.C) { OnCopy(this, EventArgs.Empty); e.Handled = true; return; }
             if (e.Key == Key.V) { OnPaste(this, EventArgs.Empty); e.Handled = true; return; }
         }
+        // Tab: edit the selected group node; Shift+Tab: leave the group
+        if (!typing && e.Key == Key.Tab)
+        {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) LeaveGroup();
+            else if (SoleNode() is NodeInstance g && g.Type.Kind.StartsWith("composite.")) EnterGroup(g);
+            e.Handled = true;
+            return;
+        }
         if (e.Key is Key.Delete or Key.Back)
         {
             if (_selWires.Count > 0 || _selNodes.Count > 0 || _selBoxes.Count > 0) Snapshot();
             foreach (Wire w in _selWires.ToList()) RemoveWire(w);
-            foreach (Border b in _selNodes.ToList()) RemoveNode(b);
+            if (_selNodes.Any(b => b.Tag is NodeInstance { Type.Kind: var gk } && IsGroupIo(gk)))
+                SetStatus("Group Input/Output stay (one each per group): remove items with ✕ in the Info panel", StatusKind.Warning);
+            foreach (Border b in _selNodes.Where(b => b.Tag is not NodeInstance { Type.Kind: var k } || !IsGroupIo(k)).ToList())
+                RemoveNode(b);   // Group Input/Output stay: one each per group
             foreach (Border bx in _selBoxes.ToList()) { NodeCanvas.Children.Remove(bx); _selBoxes.Remove(bx); }
             SyncPanels();
         }

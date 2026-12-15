@@ -66,6 +66,7 @@ public partial class MainWindow : Window
     {
         List<NodeInstance> sel = _selNodes.Select(b => b.Tag as NodeInstance).OfType<NodeInstance>().ToList();
         if (sel.Count == 0) { SetStatus("group: select one or more nodes first", StatusKind.Warning); return; }
+        if (Scope is not null) { SetStatus("groups inside groups are not supported yet", StatusKind.Warning); return; }
         if (sel.Any(n => n.Type.Kind.StartsWith("composite.") || n.Type.Kind.StartsWith("io.group_")))
         {
             SetStatus("group: groups inside groups are not supported yet", StatusKind.Warning);
