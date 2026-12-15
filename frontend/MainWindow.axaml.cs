@@ -101,6 +101,9 @@ public partial class MainWindow : Window
     // the last run's per-node results (node id -> preview payload)
     private Dictionary<string, JsonElement> _results = new();
 
+    // multi-output nodes (protocol 1.8): the port the output panel shows, by node id; absent = the primary (first)
+    private readonly Dictionary<string, string> _outPort = new();
+
     // the frontend graph's connections + the wire visuals (visual kept for M8c)
     private readonly List<Edge> _edges = new();
     private readonly List<Wire> _wires = new();

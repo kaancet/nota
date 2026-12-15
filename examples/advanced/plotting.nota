@@ -125,7 +125,7 @@
     },
     {
       "sourceId": "n17\u2022",
-      "sourceOut": "out",
+      "sourceOut": "figure",
       "targetId": "n16\u2022",
       "targetIn": "figure"
     },

@@ -234,3 +234,15 @@ def test_self_return_is_receiver_type():
     from nota.core.registry import REGISTRY
     assert REGISTRY["Series.sort"].outputs[0].type == "series"
     assert REGISTRY["Series.rolling_mean_by"].outputs[0].type == "series"
+
+
+def test_plot_data_feeds_a_stats_node():
+    # a plot's `data` output was an eager DataFrame; pg.pairwise_tukey called .collect() on it and failed
+    import helpers  # noqa: F401  -- test.source
+    from nota.core import Graph, run
+
+    g = Graph().add("src", "test.source").add("box", "sink.plot.box", {"value": "v", "by": "g"})
+    g.add("tk", "pg.pairwise_tukey", {"dv": "v", "between": "g"})
+    g.connect("src", "box", "frame")
+    g.connect("box", "tk", "data", out="data")
+    assert run(g)["tk"].collect().height == 1   # one pair: a vs b

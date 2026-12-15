@@ -84,9 +84,9 @@ def test_tutorial_plot_example_imports_and_overlays():
          .add("sc", "imported.scatter_by_group", {"x": "age", "y": "score", "hue": "group"}))
     g.connect("src", "ln", "frame")
     g.connect("src", "sc", "frame")
-    g.connect("ln", "sc", "figure")
+    g.connect("ln", "sc", "figure", out="figure")
     out = run(g)
-    assert out["sc"][0] is out["ln"][0]                       # drawn on the line plot's figure
+    assert out["sc"][0] is out["ln"]["figure"][0]                       # drawn on the line plot's figure
     assert preview(out["sc"])["type"] == "html"
 
 

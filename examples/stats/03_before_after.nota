@@ -165,7 +165,7 @@
     },
     {
       "sourceId": "n9",
-      "sourceOut": "out",
+      "sourceOut": "figure",
       "targetId": "n10",
       "targetIn": "figure"
     }

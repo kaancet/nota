@@ -112,7 +112,7 @@ A plot node is imported the same way. The only difference is what the function r
 ### Draw on top of another plot
 
 5. Add **Regression plot** (palette category *Plot*). Wire *Drop missing rows* into it and set `x` to `age`, `y` to `score`.
-6. Wire the output of *Regression plot* into the `figure` input of *scatter by group*.
+6. Wire the `figure` output of *Regression plot* into the `figure` input of *scatter by group*. (Built-in plots have a second output, `data`: the table they drew.)
 7. Run and click *scatter by group*. Its colored dots are now drawn over the regression line and its confidence band, in one figure.
 
 ### Change the style

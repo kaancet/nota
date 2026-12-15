@@ -18,16 +18,23 @@ public partial class MainWindow : Window
     // the graph doc behind _results: export what is on screen, not later canvas edits
     private JsonElement _lastRunDoc;
 
-    // the last-run graph + the node to export for the current selection
-    private (JsonElement Graph, string Id)? ExportTarget()
+    // the last-run graph + the node and output port to export for the current selection
+    // (Out: the port the output panel shows on a multi-output node, else the port a wire reads; "out" when single)
+    private (JsonElement Graph, string Id, string Out)? ExportTarget()
     {
         string? id = SoleNode()?.Id;
-        if (id is null || !_results.ContainsKey(id)) return null;
+        if (id is null || !_results.TryGetValue(id, out JsonElement p)) return null;
+        string port = p.TryGetProperty("outputs", out JsonElement outs) && outs.ValueKind == JsonValueKind.Object
+            ? (_outPort.TryGetValue(id, out string? c) && outs.TryGetProperty(c, out _) ? c : outs.EnumerateObject().First().Name)
+            : "out";
         var nodes = _lastRunDoc.GetProperty("nodes").EnumerateArray().ToDictionary(n => n.GetProperty("id").GetString()!);
         // sink.preview caps rows with its own `n` -> export what feeds it
         while (nodes[id].GetProperty("kind").GetString() == "sink.preview")
-            id = nodes[id].GetProperty("inputs").GetProperty("frame")[0][0].GetString()!;
-        return (_lastRunDoc, id);
+        {
+            JsonElement wire = nodes[id].GetProperty("inputs").GetProperty("frame")[0];
+            (id, port) = (wire[0].GetString()!, wire[1].GetString()!);
+        }
+        return (_lastRunDoc, id, port);
     }
 
     private static string? ExportError(JsonElement response) =>
@@ -51,7 +58,7 @@ public partial class MainWindow : Window
             if (clipboard is null || ExportTarget() is not { } target) return;
             bool all = _settings.copy_all_or_nothing;
             int limit = all ? SafeCopyRows : _settings.copy_row_limit;
-            JsonElement? r = BackendRequest("preview", new { graph = target.Graph, node_id = target.Id, n = limit });
+            JsonElement? r = BackendRequest("preview", new { graph = target.Graph, node_id = target.Id, n = limit, @out = target.Out });
             if (r is null) return;
             if (ExportError(r.Value) is { } error) { SetStatus($"copy error: {error}", StatusKind.Error); return; }
 
@@ -111,7 +118,7 @@ public partial class MainWindow : Window
             object prm = excel ? new { path, plain_numbers = _settings.excel_numbers == "plain" }
                                : new { path, decimal_comma = DecimalSep == "," };
             var nodes = target.Graph.GetProperty("nodes").EnumerateArray().Cast<object>().ToList();
-            nodes.Add(new { id = "__export", kind, @params = prm, inputs = new { frame = new[] { new[] { target.Id, "out" } } } });
+            nodes.Add(new { id = "__export", kind, @params = prm, inputs = new { frame = new[] { new[] { target.Id, target.Out } } } });
             JsonElement? r = BackendRequest("preview", new { graph = new { nodes }, node_id = "__export" });
             if (r is null) return;
             if (ExportError(r.Value) is { } error) SetStatus($"save error: {error}", StatusKind.Error);

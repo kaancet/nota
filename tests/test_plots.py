@@ -11,7 +11,7 @@ def _plot(kind: str, params: dict | None = None) -> dict:
     """Run test.source -> a plot node and return its HTML payload via preview."""
     g = Graph().add("src", "test.source").add("pl", kind, params or {"x": "v", "y": "v"})
     g.connect("src", "pl", "frame")
-    return preview(run(g)["pl"])
+    return preview(run(g)["pl"]["figure"])
 
 
 def _assert_inline_html(out: dict) -> None:
@@ -74,7 +74,7 @@ def _plot_csv(tmp_path, kind: str, params: dict) -> dict:
     }).write_csv(tmp_path / "d.csv")
     g = Graph().add("src", "source.csv", {"path": str(tmp_path / "d.csv")}).add("pl", kind, params)
     g.connect("src", "pl", "frame")
-    return preview(run(g)["pl"])
+    return preview(run(g)["pl"]["figure"])
 
 
 @covers("sink.plot.regression")
@@ -116,7 +116,7 @@ def test_off_settings_are_not_lost_to_defaults():
     from nota.nodes.plots import plot_qq, plot_regression
 
     df = pl.DataFrame({"a": [1.0, 2, 3, 4], "b": [2.0, 1, 4, 3]})
-    glyphs = lambda fig_ax: [type(r.glyph).__name__ for r in fig_ax[1].renderers]  # noqa: E731
+    glyphs = lambda out: [type(r.glyph).__name__ for r in out["figure"][1].renderers]  # noqa: E731
     assert "VArea" not in glyphs(plot_regression(df, x="a", y="b", ci=0))
     assert glyphs(plot_qq(df, values="a", line="none")) == ["Scatter"]
 
@@ -144,12 +144,12 @@ def test_joint_plot_by_group_and_with_a_titled_preset(tmp_path, monkeypatch):
 
     df = pl.DataFrame({"a": [1.0, 2, 3, 4, 2, 3, 4, 6], "b": [2.0, 1, 4, 3, 5, 3, 6, 4], "g": ["p"] * 4 + ["q"] * 4})
     grouped = plot_joint(df, x="a", y="b", hue="g", with_data=True)
-    assert [i.label.value for i in grouped[1].legend[0].items] == ["p", "q"]  # dots reuse the groups' legend entries
+    assert [i.label.value for i in grouped["figure"][1].legend[0].items] == ["p", "q"]  # dots reuse the groups' legend entries
     monkeypatch.setenv("NOTA_FIGURE_PRESETS", str(tmp_path))
     seed_figure_presets()
     f = figure_presets_dir() / "joint.json"
     f.write_text(json.dumps({**json.loads(f.read_text()), "title": "Mine"}))
-    assert preview(plot_joint(df, x="a", y="b"))["type"] == "html"  # a titled joint plot is a bokeh Column
+    assert preview(plot_joint(df, x="a", y="b")["figure"])["type"] == "html"  # a titled joint plot is a bokeh Column
 
 
 def test_drawing_on_a_joint_plot_keeps_its_edge_panels():
@@ -159,7 +159,7 @@ def test_drawing_on_a_joint_plot_keeps_its_edge_panels():
 
     df = pl.DataFrame({"a": [1.0, 2, 3, 4, 5], "b": [2.0, 1, 4, 3, 5]})
     joint = plot_joint(df, x="a", y="b", kind="hist")
-    assert plot_scatter(df, x="a", y="b", figure=joint)[0] is joint[0]
+    assert plot_scatter(df, x="a", y="b", figure=joint["figure"])["figure"][0] is joint["figure"][0]
 
 
 def test_bar_width_takes_number_or_column():
@@ -198,7 +198,7 @@ def _scatter_fig(preset: str = ""):
     from nota.nodes.plots import plot_scatter
     import polars as pl
 
-    return plot_scatter(pl.DataFrame({"x": [1, 2, 3], "y": [1, 4, 9]}), x="x", y="y", preset=preset)[0]
+    return plot_scatter(pl.DataFrame({"x": [1, 2, 3], "y": [1, 4, 9]}), x="x", y="y", preset=preset)["figure"][0]
 
 
 def test_seed_writes_every_plot_preset_and_never_overwrites(tmp_path, monkeypatch):
@@ -274,3 +274,48 @@ def test_plot_row_limit_from_settings(tmp_path, monkeypatch):
     assert _collect(frame).height == 1500
     f.write_text('{"plot_row_limit": 5}')
     assert row_limit() == 1000                                        # clamped
+
+
+# --- the `data` output: the table the plot was drawn from (MULTI-OUTPUT step 6) ---
+
+DF = pl.DataFrame({"a": [1.0, 2, 3, 4], "b": [2.0, 1, 4, 3], "c": [0.5, 0.5, 1, 1], "g": ["p", "p", "q", "q"]})
+
+
+def test_every_plot_has_figure_and_data_outputs():
+    for e in manifest("all"):
+        if e["kind"].startswith("sink.plot."):
+            assert [(p["name"], p["type"]) for p in e["outputs"]] == [("figure", "figure"), ("data", "frame")], e["kind"]
+
+
+def test_data_holds_only_the_plotted_columns():
+    from nota.nodes.plots import plot_bar, plot_box, plot_contour, plot_joint, plot_scatter
+
+    assert plot_scatter(DF.lazy(), x="a", y="b")["data"].collect().columns == ["a", "b"]
+    assert plot_bar(DF, x="g", y="b", width="0.5")["data"].collect().columns == ["g", "b"]          # a number is no column
+    assert plot_bar(DF, x="g", y="b", width="c")["data"].collect().columns == ["g", "b", "c"]
+    box = plot_box(DF, value="b", by="g")["data"].collect()
+    assert box.columns == ["g", "b"] and box.height == 4                                  # raw rows, not per group
+    assert plot_joint(DF, x="a", y="b", hue="g", with_data=True)["data"].collect().columns == ["a", "b", "g"]
+    grid = pl.DataFrame({"x": [0, 1, 0, 1], "y": [0, 0, 1, 1], "z": [1.0, 2, 3, 4], "other": [0] * 4})
+    assert plot_contour(grid, x="x", y="y", z="z")["data"].collect().columns == ["x", "y", "z"]
+
+
+def test_data_has_the_row_limit_and_no_named_column_keeps_all(tmp_path, monkeypatch):
+    from nota.nodes.plots import _table, plot_scatter
+
+    monkeypatch.setenv("NOTA_SETTINGS", str(tmp_path / "settings.json"))
+    (tmp_path / "settings.json").write_text('{"plot_row_limit": 1000}')
+    big = pl.LazyFrame({"x": range(3000), "y": range(3000), "z": range(3000)})
+    assert plot_scatter(big, x="x", y="y")["data"].collect().shape == (1000, 2)
+    assert _table(big, ["nope", 1.5, None]).columns == ["x", "y", "z"]
+
+
+def test_run_graph_shows_figure_and_data():
+    from nota.server import handle
+
+    g = Graph().add("src", "test.source").add("pl", "sink.plot.scatter", {"x": "v", "y": "v"}).add("pv", "sink.preview")
+    g.connect("src", "pl", "frame")
+    g.connect("pl", "pv", "frame", out="data")
+    res = handle({"id": 1, "method": "run_graph", "params": {"graph": g.to_dict()}})["result"]
+    assert res["pl"]["type"] == "html" and res["pl"]["outputs"]["data"]["columns"] == ["v"]
+    assert res["pv"]["columns"] == ["v"]

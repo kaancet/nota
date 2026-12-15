@@ -306,28 +306,30 @@ public partial class MainWindow : Window
 
     private bool HasFrameInput(NodeInstance n) => n.Type.Inputs.Any(i => i.Type == "frame");
 
-    // ids of the table node(s) wired into `node`'s frame inputs (expression nodes: into their consumer's)
-    private List<string> ConnectedFrameSources(NodeInstance node)
+    // (node id, output port) of the table(s) wired into `node`'s frame inputs (expression nodes: into their consumer's)
+    private List<(string Id, string Port)> ConnectedFrameSources(NodeInstance node)
     {
         NodeInstance? Get(string id) => _nodes.FirstOrDefault(n => n.Id == id);
 
         List<Edge> FrameEdges(NodeInstance n) =>
             _edges.Where(e => e.TargetId == n.Id && n.Type.Inputs.Any(i => i.Name == e.TargetIn && i.Type == "frame")).ToList();
 
-        string TableOf(string id)   // a non-table output (group_by) passes through to the table it was built from
+        // a non-table output (group_by) passes through to the table it was built from; the wire's port decides
+        (string, string) TableOf(string id, string port)
         {
             for (int hop = 0; hop < 20; hop++)
             {
                 NodeInstance? n = Get(id);
-                if (n is null || n.Type.Outputs.Count == 0 || n.Type.Outputs[0].Type == "frame") break;
+                if (n is null || n.Type.Outputs.Count == 0) break;
+                if ((n.Type.Outputs.FirstOrDefault(o => o.Name == port) ?? n.Type.Outputs[0]).Type == "frame") break;
                 List<Edge> up = FrameEdges(n);
                 if (up.Count == 0) break;
-                id = up[0].SourceId;
+                (id, port) = (up[0].SourceId, up[0].SourceOut);
             }
-            return id;
+            return (id, port);
         }
 
-        if (HasFrameInput(node)) return FrameEdges(node).Select(e => TableOf(e.SourceId)).ToList();
+        if (HasFrameInput(node)) return FrameEdges(node).Select(e => TableOf(e.SourceId, e.SourceOut)).ToList();
 
         var queue = new Queue<string>(_edges.Where(e => e.SourceId == node.Id).Select(e => e.TargetId));
         var seen = new HashSet<string> { node.Id };
@@ -335,10 +337,10 @@ public partial class MainWindow : Window
         {
             string id = queue.Dequeue();
             if (!seen.Add(id) || Get(id) is not NodeInstance x) continue;
-            if (HasFrameInput(x)) return FrameEdges(x).Select(e => TableOf(e.SourceId)).ToList();
+            if (HasFrameInput(x)) return FrameEdges(x).Select(e => TableOf(e.SourceId, e.SourceOut)).ToList();
             foreach (Edge e in _edges.Where(e => e.SourceId == id)) queue.Enqueue(e.TargetId);
         }
-        return new List<string>();
+        return new List<(string, string)>();
     }
 
     // after a Run: names stay as chosen, dtypes (and the "not in table" flag) follow the new results
@@ -347,9 +349,9 @@ public partial class MainWindow : Window
         foreach (NodeInstance n in _nodes.Where(n => n.Type.Params.Any(IsChipWidget)))
         {
             var merged = new Dictionary<string, string>();
-            foreach (string src in ConnectedFrameSources(n))
+            foreach ((string src, string port) in ConnectedFrameSources(n))
                 if (_results.TryGetValue(src, out JsonElement payload)
-                    && payload.TryGetProperty("schema", out JsonElement sch) && sch.ValueKind == JsonValueKind.Object)
+                    && OutputOf(payload, port).TryGetProperty("schema", out JsonElement sch) && sch.ValueKind == JsonValueKind.Object)
                     foreach (JsonProperty c in sch.EnumerateObject())
                         merged.TryAdd(c.Name, c.Value.GetString() ?? "");
             if (merged.Count > 0) _colTypes[n.Id] = merged;

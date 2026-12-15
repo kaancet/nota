@@ -14,7 +14,7 @@ import json
 import os
 import threading
 from pathlib import Path
-from typing import Literal, NewType
+from typing import Literal, NewType, TypedDict
 
 import polars as pl
 
@@ -22,6 +22,13 @@ from nota.core.registry import node
 from nota.core.settings import setting_int
 
 Figure = NewType("Figure", object)
+
+
+class PlotOut(TypedDict):
+    """Every plot node's outputs: the figure (primary, for overlays) and the table it was drawn from."""
+
+    figure: Figure
+    data: pl.LazyFrame  # lazy like every frame port: downstream nodes call .collect() (in memory, so cheap)
 
 _bv = None
 
@@ -62,9 +69,20 @@ def _nums(text: str) -> float | list[float]:
     return values[0] if len(values) == 1 else values
 
 
-def _grouped(frame: pl.LazyFrame, value: str, by: str) -> pl.DataFrame:
+def _table(frame: pl.LazyFrame, names) -> pl.DataFrame:
+    """The table a plot draws and returns as `data`: only the columns it names (channel or override values that
+    are column names, in order), row limit applied. Selecting first lets parquet skip the other columns. No
+    column named -> every column. A misspelled name is not a column, so behaviz reports it as before."""
+    if not isinstance(frame, (pl.LazyFrame, pl.DataFrame)):
+        return frame
+    schema = frame.collect_schema()
+    cols = list(dict.fromkeys(v for v in names if isinstance(v, str) and v in schema))
+    return _collect(frame.select(cols) if cols else frame)
+
+
+def _grouped(table: pl.DataFrame, value: str, by: str) -> pl.DataFrame:
     """Long table -> one row per group, holding that group's values as a list."""
-    return _collect(frame).group_by(by, maintain_order=True).agg(pl.col(value).drop_nulls())
+    return table.group_by(by, maintain_order=True).agg(pl.col(value).drop_nulls())
 
 
 # Figure presets: one editable JSON per plot type in ~/.nota/figure_presets, used when a node's `preset` is empty.
@@ -131,18 +149,21 @@ def _preset_spec(plot_name: str, preset: str):
 
 
 def _render(
-    plot_name: str, frame: pl.LazyFrame, overrides: dict, figure: object = None, *, preset: str = "", **channels
-) -> tuple:
-    """Run a behaviz plot fn, return (fig, ax) for downstream overlay."""
+    plot_name: str, frame: pl.LazyFrame, overrides: dict, figure: object = None, *, preset: str = "", draw=None,
+    **channels,
+) -> PlotOut:
+    """Run a behaviz plot fn on the plotted columns. Returns the (fig, ax) for downstream overlays and that table.
+    `draw(table)` gives what behaviz takes as `data` when it differs from the table (box: lists per group)."""
     _load_viz()
     fn = getattr(_bv, plot_name)
     spec = _preset_spec(plot_name, preset)
     ax = figure[1] if isinstance(figure, tuple) and len(figure) == 2 else None
     kwargs = {k: v for k, v in channels.items() if v is not None}
     kwargs.update(overrides or {})  # overrides win over the node's own settings
-    out = fn(data=_collect(frame), ax=ax, spec=spec, hover_annotate=True, **kwargs)
+    table = _table(frame, kwargs.values())
+    out = fn(data=draw(table) if draw else table, ax=ax, spec=spec, hover_annotate=True, **kwargs)
     # drawn on top of another plot: keep that plot's figure (a joint plot's figure is its whole grid)
-    return (figure[0], out[1]) if ax is not None else out[:2]
+    return {"figure": (figure[0], out[1]) if ax is not None else out[:2], "data": table.lazy()}
 
 
 @node("sink.plot.line", "Plot")
@@ -154,7 +175,7 @@ def plot_line(
     x: str,
     y: str,
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Draw a line through your data points.
 
     Parameters
@@ -186,7 +207,7 @@ def plot_scatter(
     x: str,
     y: str,
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Draw one dot for each row.
 
     Parameters
@@ -220,7 +241,7 @@ def plot_bar(
     width: str = "",
     bottom: str = "",
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Draw vertical bars.
 
     Parameters
@@ -266,7 +287,7 @@ def plot_step(
     x: str,
     y: str,
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Draw a staircase line that stays flat between data points.
 
     Parameters
@@ -300,7 +321,7 @@ def plot_hbar(
     height: str = "",
     left: str = "",
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Draw horizontal bars.
 
     Parameters
@@ -348,7 +369,7 @@ def plot_hist1D(
     pdf: bool = False,
     cdf: bool = False,
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Show how the values of one numeric column are spread out.
 
     Parameters
@@ -390,7 +411,7 @@ def plot_box(
     with_data: bool = False,
     showmeans: bool = False,
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Compare groups with one box-and-whisker per group.
 
     Parameters
@@ -416,9 +437,10 @@ def plot_box(
     """
     return _render(
         "plot_boxplot",
-        _grouped(frame, value, by),
+        frame,
         overrides,
         figure,
+        draw=lambda t: _grouped(t, value, by),
         x=by,
         ys=value,
         with_data=with_data,
@@ -438,7 +460,7 @@ def plot_errorbar(
     yerr: str = "",
     xerr: str = "",
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Draw points with error bars.
 
     Parameters
@@ -479,7 +501,7 @@ def plot_regression(
     order: int = 1,
     ci: float = 95,
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Draw the data points with a fitted line and its confidence band.
 
     Parameters
@@ -519,7 +541,7 @@ def plot_qq(
     dist: Literal["norm", "expon", "uniform", "logistic", "laplace"] = "norm",
     line: Literal["fit", "identity", "none"] = "fit",
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Check whether one numeric column follows a distribution: the points lie on a line if it does.
 
     Parameters
@@ -583,7 +605,7 @@ def plot_contour(
     filled: bool = True,
     colorbar: bool = False,
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Draw contour lines of a value measured on a grid, like height lines on a map.
 
     Parameters
@@ -612,12 +634,15 @@ def plot_contour(
         Or give a file name from that folder (without .json), the path to a preset .json file,
         or a built-in preset (default, dark, paper, poster, presentation, print).
     """
-    grid, xs, ys = _grid(frame, x, y, z)
+    table = frame.select(x, y, z)
+    table = table.collect() if isinstance(table, pl.LazyFrame) else table  # every row: the grid needs them all
+    grid, xs, ys = _grid(table, x, y, z)
     return _render(
         "plot_contour",
-        None,
+        table,
         overrides,
         figure,
+        draw=lambda t: None,  # behaviz draws the grid arrays; `data` is the raw x, y, z rows
         z=grid,
         x=xs,
         y=ys,
@@ -640,7 +665,7 @@ def plot_hist2D(
     bins: int = 20,
     colorbar: bool = False,
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Show where two numeric columns are dense together, as a 2-D histogram or density.
 
     Parameters
@@ -683,7 +708,7 @@ def plot_joint(
     bins: int = 20,
     hue: str = "",
     preset: str = "",
-) -> Figure:
+) -> PlotOut:
     """Show two numeric columns together in the middle, and each one's spread along the edges.
 
     Parameters
@@ -716,7 +741,8 @@ def plot_joint(
     overrides = dict(overrides or {})
     if kind == "reg" and not with_data:
         overrides.setdefault("joint_scatter_alpha", 0)  # ponytail: reg always draws its points; hide them
-    fig, main = _render("plot_joint", frame, overrides, x=x, y=y, kind=kind, bins=bins, hue=hue or None, preset=preset)
+    out = _render("plot_joint", frame, overrides, x=x, y=y, kind=kind, bins=bins, hue=hue or None, preset=preset)
+    fig, main = out["figure"]
     if with_data and kind != "reg":
         dots = (
             {"hue": hue, "hue_order": overrides.get("hue_order"), "palette": overrides.get("palette")}
@@ -724,6 +750,6 @@ def plot_joint(
             else {"color": "#011630"}
         )  # grouped dots take their group's color
         _bv.plot_scatter(
-            x, y, data=_collect(frame), ax=main, alpha=0.5, **{k: v for k, v in dots.items() if v is not None}
+            x, y, data=out["data"].collect(), ax=main, alpha=0.5, **{k: v for k, v in dots.items() if v is not None}
         )
-    return fig, main
+    return out

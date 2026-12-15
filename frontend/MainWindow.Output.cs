@@ -33,16 +33,42 @@ public partial class MainWindow : Window
         string? id = SoleNode()?.Id;
         JsonElement payload = default;
         bool ran = id is not null && _results.TryGetValue(id, out payload);
-        ExportBar.IsVisible = ran && payload.TryGetProperty("type", out JsonElement type) && type.GetString() == "frame";
+        JsonElement shown = ran ? OutputOf(payload, _outPort.GetValueOrDefault(id!)) : default;
+        ExportBar.IsVisible = ran && shown.TryGetProperty("type", out JsonElement type) && type.GetString() == "frame";
         Control content = ran
-            ? BuildOutput(payload)
+            ? BuildOutput(shown, payload)
             : new TextBlock { Text = "(Run the graph, then click a node)", Foreground = ThemeSubtext };
+        if (ran && PortToggle(payload, id!) is Control toggle)
+        {
+            DockPanel.SetDock(toggle, Dock.Top);
+            content = new DockPanel { Children = { toggle, content } };
+        }
         bool profile = ran && !payload.TryGetProperty("error", out _) && SoleNode()?.Type.Kind == "stats.profile";
         OutputArea.Content = profile && _templates.Count > 0 ? WithQuestions(content) : content;
     }
 
-    private static Control BuildOutput(JsonElement p)
+    // a multi-output node's payload for one port (1.8: primary at top level + `outputs`); no such port -> the primary
+    private static JsonElement OutputOf(JsonElement p, string? port) =>
+        port is not null && p.TryGetProperty("outputs", out JsonElement outs) && outs.TryGetProperty(port, out JsonElement one)
+            ? one : p;
+
+    // Figure | Data above the output of a multi-output node; the choice is kept per node across runs
+    private Control? PortToggle(JsonElement p, string id)
     {
+        if (!p.TryGetProperty("outputs", out JsonElement outs) || outs.ValueKind != JsonValueKind.Object) return null;
+        var ports = outs.EnumerateObject().Select(o => o.Name).ToList();
+        string current = _outPort.TryGetValue(id, out string? c) && ports.Contains(c) ? c : ports[0];
+        Control toggle = Segmented(ports.Select(n => (char.ToUpper(n[0]) + n[1..], n)).ToArray(), current,
+            v => { _outPort[id] = v; RefreshOutput(); });
+        toggle.HorizontalAlignment = HorizontalAlignment.Left;
+        toggle.Margin = new Thickness(0, 0, 0, 6);
+        return toggle;
+    }
+
+    // `p`: what to show; `node`: the node's whole payload, which carries its timing and log (1.6)
+    private static Control BuildOutput(JsonElement p, JsonElement? node = null)
+    {
+        JsonElement meta = node ?? p;
         Control body;
         if (p.TryGetProperty("error", out JsonElement err))
             body = Scroll(new TextBlock { Text = err.GetString(), Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap });
@@ -57,10 +83,10 @@ public partial class MainWindow : Window
 
         // wrap body with a header line (shape/ms) on top and the node's captured log on the bottom (1.6)
         var dock = new DockPanel { LastChildFill = true };
-        Control? header = BuildHeader(p);
+        Control? header = BuildHeader(p, meta);
         if (header is not null) { DockPanel.SetDock(header, Dock.Top); dock.Children.Add(header); }
         if (BuildApaLines(p) is Control apa) { DockPanel.SetDock(apa, Dock.Top); dock.Children.Add(apa); }
-        if (p.TryGetProperty("log", out JsonElement logEl) && logEl.ValueKind == JsonValueKind.String
+        if (meta.TryGetProperty("log", out JsonElement logEl) && logEl.ValueKind == JsonValueKind.String
             && !string.IsNullOrEmpty(logEl.GetString()))
         {
             Control log = BuildLog(logEl.GetString()!);
@@ -88,7 +114,7 @@ public partial class MainWindow : Window
     }
 
     // one grey line: "N rows × M cols · first 50 shown · +K more columns hidden · 1.6 ms"
-    private static Control? BuildHeader(JsonElement p)
+    private static Control? BuildHeader(JsonElement p, JsonElement meta)
     {
         var parts = new List<string>();
         if (p.TryGetProperty("type", out JsonElement t) && t.GetString() == "frame" && p.TryGetProperty("shape", out JsonElement shp))
@@ -101,7 +127,7 @@ public partial class MainWindow : Window
             int shown = p.GetProperty("columns").GetArrayLength();
             if (cols - shown > 0) parts.Add($"+{cols - shown} more columns hidden");
         }
-        if (p.TryGetProperty("ms", out JsonElement ms) && ms.ValueKind == JsonValueKind.Number) parts.Add($"{ms.GetDouble()} ms");
+        if (meta.TryGetProperty("ms", out JsonElement ms) && ms.ValueKind == JsonValueKind.Number) parts.Add($"{ms.GetDouble()} ms");
         return parts.Count == 0 ? null
             : new TextBlock { Text = string.Join(" · ", parts), Foreground = ThemeSubtext, FontSize = 11, Margin = new Thickness(2, 0, 0, 4) };
     }
