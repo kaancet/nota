@@ -167,16 +167,35 @@ class Graph:
         return cls.from_dict(json.loads(s))
 
 
-def inbound_of(n: GNode, cache: dict[str, Any]) -> dict[str, list[Any]]:
-    """{port: [upstream values]} for `n`. The one place a wire is turned into a value: run(), composites and
-    server._run_capture all use it."""
-    return {port: [cache[src] for src, _ in refs] for port, refs in n.inputs.items()}
+def port_value(graph: Graph, cache: dict[str, Any], src: str, out: str) -> Any:
+    """The value a wire from `src`'s port `out` carries. A multi-output node caches a dict {port: value}; a
+    single-output node its value, whatever the port name."""
+    v = cache[src]
+    spec = REGISTRY.get(graph.nodes[src].kind)
+    if spec is None or len(spec.outputs) < 2 or v is None:
+        return v
+    if out not in v:
+        raise ValueError(f"node {src!r} has no output {out!r} (outputs: {', '.join(p.name for p in spec.outputs)})")
+    return v[out]
+
+
+def evaluate(graph: Graph, n: GNode, cache: dict[str, Any]) -> Any:
+    """Run one node on its upstream values. The one place a wire becomes a value and an output is checked:
+    run(), composites and server._run_capture all use it."""
+    spec = REGISTRY[n.kind]
+    inbound = {port: [port_value(graph, cache, src, out) for src, out in refs] for port, refs in n.inputs.items()}
+    v = spec.invoke(inbound, n.params)
+    if len(spec.outputs) > 1:
+        got = list(v) if isinstance(v, dict) else []
+        for p in spec.outputs:
+            if p.name not in got:
+                raise ValueError(f"{n.kind} returned no {p.name!r} output (got: {', '.join(map(str, got)) or type(v).__name__})")
+    return v
 
 
 def run(graph: Graph) -> dict[str, Any]:
     """Evaluate every node once in topological order. Returns node_id -> output value."""
     cache: dict[str, Any] = {}
     for nid in graph.topo():
-        n = graph.nodes[nid]
-        cache[nid] = REGISTRY[n.kind].invoke(inbound_of(n, cache), n.params)
+        cache[nid] = evaluate(graph, graph.nodes[nid], cache)
     return cache

@@ -14,6 +14,7 @@ import functools
 import inspect
 import logging
 import re
+import typing
 from dataclasses import dataclass
 from typing import Any, Callable  # noqa: UP035
 
@@ -151,6 +152,28 @@ def _classify(ann: Any) -> str:
     if a in ("<class 'object'>", "object"):
         return "any"  # an explicit `object` annotation -> a port that accepts anything
     return "scalar"
+
+
+# words allowed in a scalar output annotation: primitives, dates/times, None, and the wrapping text around them
+_SCALAR_WORDS = {"bool", "int", "float", "str", "date", "datetime", "time", "timedelta", "None", "NoneType",
+                 "class", "builtins", "typing", "Optional", "Union"}
+
+
+def _out_type(ann: Any) -> str:
+    """Output ports: like _classify, but only real primitives (and unions of them) stay `scalar`; anything else
+    unknown (LazyGroupBy, dict, ndarray, no annotation, ...) is `any`. Inputs keep _classify: an `any` input
+    becomes a wire port."""
+    t = _classify(ann)
+    return t if t != "scalar" or set(re.findall(r"\w+", str(ann))) <= _SCALAR_WORDS else "any"
+
+
+def _typed_dict(fn: Callable, ann: Any) -> Any:
+    """The TypedDict class a return annotation names, else None. A string annotation (future annotations) is
+    looked up in the function's module."""
+    # ponytail: module-level names only (no dotted `mod.Split`, no class defined inside a function)
+    if isinstance(ann, str):
+        ann = getattr(fn, "__globals__", {}).get(ann)
+    return ann if ann is not None and typing.is_typeddict(ann) else None
 
 
 def _prim(ann: Any) -> str:
@@ -344,9 +367,13 @@ def build_spec(fn: Callable, kind: str, category: str, is_method: bool, namespac
         p.doc = param_docs.get(p.name, "")
 
     ret = sig.return_annotation
-    # `-> Self` (a string under polars' future annotations) is the receiver's type; typing.Self needs 3.11
-    rtype = ftype if is_method and str(ret) in ("Self", "typing.Self") else _classify(ret)
-    outputs = [PortSpec("out", rtype)]
+    if td := _typed_dict(fn, ret):  # one port per field, in order; the first is the primary output
+        # a string field type (future annotations) is kept as ForwardRef('int'): classify its text
+        outputs = [PortSpec(name, _out_type(getattr(t, "__forward_arg__", t))) for name, t in td.__annotations__.items()]
+    elif is_method and str(ret) in ("Self", "typing.Self"):  # polars' `-> Self`; typing.Self needs 3.11
+        outputs = [PortSpec("out", ftype)]
+    else:
+        outputs = [PortSpec("out", _out_type(ret))]
     doc = (inspect.getdoc(fn) or "").split("\n\n")[0]
     return NodeSpec(
         kind, category, is_method, fn, slots, inputs, pspecs, outputs, doc, examples, _doc_url(kind), namespace

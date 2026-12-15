@@ -11,9 +11,10 @@ Methods:
   server_info  {}                       -> {protocol_version, methods}  (handshake first)
   get_manifest {tier?}                  -> node catalog for the palette
   run_graph    {graph, n?}              -> {node_id: preview payload | {error}}
-  preview      {graph, node_id, n?}     -> one node's preview payload
-  schema       {graph, node_id}         -> {col: dtype}  (no full run)
-  columns      {graph, node_id}         -> [str]  column names relevant to that node
+                                           multi-output node: primary port's payload + {outputs: {port: payload}}
+  preview      {graph, node_id, n?, out?} -> one node's preview payload (`out`: that port only)
+  schema       {graph, node_id, out?}   -> {col: dtype}  (no full run; default: the primary port)
+  columns      {graph, node_id}         -> [str]  column names relevant to that node (per wired source port)
   validate     {graph}                  -> {ok, issues}  (cycles / missing ports / bad kinds)
 """
 
@@ -39,7 +40,7 @@ from nota.nodes import sources
 from nota.core import Graph, create_node, import_function, load_user_imports, load_user_nodes, manifest
 import polars as pl
 
-from nota.core.graph import inbound_of
+from nota.core.graph import evaluate, port_value
 from nota.core.preview import frame_payload, preview, schema_of
 from nota.core.registry import REGISTRY
 
@@ -51,7 +52,7 @@ _ERRORS = (Exception, pl.exceptions.PanicException)
 # Bump on any change to the message shapes (see PROTOCOL.md):
 #   minor -> additive/backward-compatible (new optional field or method)
 #   major -> breaking (renamed/removed field, changed meaning)
-PROTOCOL_VERSION = "1.7"
+PROTOCOL_VERSION = "1.8"
 
 
 def _missing_input(spec, n) -> Any:
@@ -92,12 +93,11 @@ def _run_capture(graph: Graph) -> tuple[dict, dict, dict]:
             errors[nid] = {"error": f"missing required input {miss.name!r} ({miss.type})"}
             cache[nid] = None
             continue
-        inbound = inbound_of(n, cache)
         buf, t0 = io.StringIO(), time.perf_counter()
         with contextlib.redirect_stdout(buf), warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             try:
-                cache[nid] = spec.invoke(inbound, n.params)
+                cache[nid] = evaluate(graph, n, cache)
             except _ERRORS as e:  # report, don't kill the session
                 loggr.warning("node %s (%s) failed: %s", nid, n.kind, e)
                 errors[nid] = {"error": f"{type(e).__name__}: {e}"}
@@ -116,44 +116,6 @@ def _get_manifest(params: dict) -> list[dict]:
     return manifest(params.get("tier", "common"))
 
 
-def _run_graph(params: dict) -> dict:
-    g = Graph.from_dict(params["graph"])
-    n = params.get("n", 50)
-    cache, errors, meta = _run_capture(g)
-    out: dict = {}
-
-    # Batch all lazy frames into one collect_all for shared sub-plan optimization
-    lazies = [(nid, v) for nid, v in cache.items() if nid not in errors and isinstance(v, pl.LazyFrame)]
-    if lazies:
-        schemas = {nid: dict(v.collect_schema()) for nid, v in lazies}
-        try:
-            heads = pl.collect_all([v.head(n + 1) for _, v in lazies])
-            for (nid, _), head in zip(lazies, heads):
-                out[nid] = frame_payload(head, n, schemas[nid], nrows=None)
-        except _ERRORS:  # fallback to per-node preview
-            for nid, v in lazies:
-                try:
-                    out[nid] = preview(v, n)
-                except _ERRORS as e:
-                    out[nid] = {"error": f"{type(e).__name__}: {e}"}
-
-    for nid in g.nodes:
-        if nid in out:
-            continue
-        out[nid] = errors[nid] if nid in errors else preview(cache[nid], n)
-    for nid in g.nodes:  # per-node timing/log rides along on every payload (error payloads too)
-        out[nid] = {**out[nid], **meta.get(nid, {})}
-    return out
-
-
-def _preview(params: dict) -> dict:
-    node_id = params["node_id"]
-    g = Graph.from_dict(params["graph"]).upto(node_id)  # run only what feeds this node
-    cache, errors, meta = _run_capture(g)
-    payload = errors.get(node_id) or preview(cache[node_id], params.get("n", 50))
-    return {**payload, **meta.get(node_id, {})}
-
-
 def _peek(fn):
     """Column lists (dropdowns, chips) use a table the data cache already holds but never read a file whole
     to fill it: on a miss the lazy scan reads only the header, as before the cache."""
@@ -166,6 +128,71 @@ def _peek(fn):
     return wrapped
 
 
+def _out_ports(g: Graph, nid: str) -> list[str]:
+    """Port names of a multi-output node; [] for a single-output one (its payload has no `outputs` map)."""
+    spec = REGISTRY.get(g.nodes[nid].kind)
+    return [p.name for p in spec.outputs] if spec and len(spec.outputs) > 1 else []
+
+
+def _value(g: Graph, cache: dict, nid: str, out: str | None = None) -> Any:
+    """A node's value at port `out`; no `out` -> its primary (first) port."""
+    spec = REGISTRY.get(g.nodes[nid].kind)
+    return port_value(g, cache, nid, out or (spec.outputs[0].name if spec and spec.outputs else "out"))
+
+
+def _run_graph(params: dict) -> dict:
+    g = Graph.from_dict(params["graph"])
+    n = params.get("n", 50)
+    cache, errors, meta = _run_capture(g)
+
+    # one value per (node, port); port None = a single-output node
+    vals = {(nid, p): cache[nid] if p is None else cache[nid][p]
+            for nid in g.nodes if nid not in errors for p in _out_ports(g, nid) or [None]}
+    pay: dict = {}
+    # Batch all lazy frames into one collect_all for shared sub-plan optimization
+    lazies = [(k, v) for k, v in vals.items() if isinstance(v, pl.LazyFrame)]
+    if lazies:
+        schemas = {k: dict(v.collect_schema()) for k, v in lazies}
+        try:
+            heads = pl.collect_all([v.head(n + 1) for _, v in lazies])
+            for (k, _), head in zip(lazies, heads):
+                pay[k] = frame_payload(head, n, schemas[k], nrows=None)
+        except _ERRORS:  # fallback to per-node preview
+            for k, v in lazies:
+                try:
+                    pay[k] = preview(v, n)
+                except _ERRORS as e:
+                    pay[k] = {"error": f"{type(e).__name__}: {e}"}
+    for k, v in vals.items():
+        if k not in pay:
+            pay[k] = preview(v, n)
+
+    out: dict = {}
+    for nid in g.nodes:
+        if nid in errors:
+            out[nid] = errors[nid]
+        elif ports := _out_ports(g, nid):  # primary port at top level + every port by name
+            out[nid] = {**pay[(nid, ports[0])], "outputs": {p: pay[(nid, p)] for p in ports}}
+        else:
+            out[nid] = pay[(nid, None)]
+        out[nid] = {**out[nid], **meta.get(nid, {})}  # per-node timing/log rides along (error payloads too)
+    return out
+
+
+def _preview(params: dict) -> dict:
+    node_id, port, n = params["node_id"], params.get("out"), params.get("n", 50)
+    g = Graph.from_dict(params["graph"]).upto(node_id)  # run only what feeds this node
+    cache, errors, meta = _run_capture(g)
+    ports = _out_ports(g, node_id)
+    if node_id in errors:
+        payload = errors[node_id]
+    elif ports and not port:
+        payload = {**preview(cache[node_id][ports[0]], n), "outputs": {p: preview(cache[node_id][p], n) for p in ports}}
+    else:
+        payload = preview(_value(g, cache, node_id, port), n)
+    return {**payload, **meta.get(node_id, {})}
+
+
 @_peek
 def _schema(params: dict) -> dict:
     node_id = params["node_id"]
@@ -173,12 +200,12 @@ def _schema(params: dict) -> dict:
     cache, errors, _ = _run_capture(g)
     if node_id in errors:
         return errors[node_id]
-    return schema_of(cache[node_id])
+    return schema_of(_value(g, cache, node_id, params.get("out")))
 
 
-def _frame_inputs(g: Graph, nid: str) -> list[tuple[str, str]]:
-    """(port, table node id) pairs whose columns `nid` could refer to: only frames actually wired in.
-    Expression nodes have no frame port of their own; their pairs use the port name "*".
+def _frame_inputs(g: Graph, nid: str) -> list[tuple[str, str, str]]:
+    """(port, table node id, its output port) triples whose columns `nid` could refer to: only frames actually
+    wired in. Expression nodes have no frame port of their own; their triples use the port name "*".
 
     - A node with a frame input sees the frame(s) wired into it (none wired -> none).
     - A node without one (an expression, e.g. expr.column) sees the frame its consumer
@@ -189,29 +216,31 @@ def _frame_inputs(g: Graph, nid: str) -> list[tuple[str, str]]:
         spec = REGISTRY.get(g.nodes[x].kind)
         return [p.name for p in spec.inputs if p.type == "frame"] if spec else []
 
-    def raw_wired(x: str, ports: list[str]) -> list[str]:
-        return [src for p in ports for src, _ in g.nodes[x].inputs.get(p, [])]
+    def raw_wired(x: str, ports: list[str]) -> list[tuple[str, str]]:
+        return [(src, out) for p in ports for src, out in g.nodes[x].inputs.get(p, [])]
 
-    def table_of(x: str) -> str:
-        """A node whose output isn't a table (group_by -> LazyGroupBy) passes through:
+    def table_of(x: str, out: str) -> tuple[str, str]:
+        """A port whose value isn't a table (group_by -> LazyGroupBy) passes through:
         use the table it was built from, so agg's columns are the grouped table's."""
         seen: set[str] = set()
         while x not in seen:
             seen.add(x)
             spec = REGISTRY.get(g.nodes[x].kind)
-            if spec is None or not spec.outputs or spec.outputs[0].type == "frame":
+            if spec is None or not spec.outputs:
+                break
+            if next((p.type for p in spec.outputs if p.name == out), spec.outputs[0].type) == "frame":
                 break
             up = raw_wired(x, frame_ports(x))
             if not up:
                 break
-            x = up[0]
-        return x
+            x, out = up[0]
+        return x, out
 
-    def wired(x: str, ports: list[str]) -> list[str]:
-        return [table_of(src) for src in raw_wired(x, ports)]
+    def wired(x: str, ports: list[str]) -> list[tuple[str, str]]:
+        return [table_of(src, out) for src, out in raw_wired(x, ports)]
 
     if ports := frame_ports(nid):
-        return [(p, table_of(src)) for p in ports for src, _ in g.nodes[nid].inputs.get(p, [])]
+        return [(p, *table_of(src, out)) for p in ports for src, out in g.nodes[nid].inputs.get(p, [])]
     # ponytail: BFS to the first frame consumer; ambiguity (two frames) -> union. Good enough until someone complains.
     children: dict[str, list[str]] = {k: [] for k in g.nodes}
     for k, n in g.nodes.items():
@@ -225,31 +254,32 @@ def _frame_inputs(g: Graph, nid: str) -> list[tuple[str, str]]:
             continue
         seen.add(x)
         if ports := frame_ports(x):
-            return [("*", src) for src in wired(x, ports)]   # the consumer defines the frame context, wired or not
+            return [("*", src, out) for src, out in wired(x, ports)]   # the consumer defines the frame context, wired or not
         queue += children[x]
     return []
-
-
-def _frame_sources(g: Graph, nid: str) -> list[str]:
-    return [src for _, src in _frame_inputs(g, nid)]
 
 
 @_peek
 def _input_schema(params: dict) -> dict[str, dict[str, str]]:
     """{port: {column: dtype}} of the table(s) wired into a node (expression nodes: port "*" = the
-    frame their consumer receives). Column order is the table's. {} when nothing is connected."""
+    frame their consumer receives). Column order is the table's. {} when nothing is connected.
+    A wire from a multi-output node gives the columns of the port it comes from."""
     g = Graph.from_dict(params["graph"])
     nid = params["node_id"]
     if nid not in g.nodes:
         return {}
     out: dict[str, dict[str, str]] = {}
-    seen: dict[str, dict[str, str]] = {}
-    for port, src in _frame_inputs(g, nid):
-        if src not in seen:
-            cache, errors, _ = _run_capture(g.upto(src))
-            ok = src not in errors and cache.get(src) is not None
-            seen[src] = schema_of(cache[src]) if ok else {}
-        out.setdefault(port, {}).update(seen[src])
+    seen: dict[tuple[str, str], dict[str, str]] = {}
+    for port, src, src_out in _frame_inputs(g, nid):
+        if (src, src_out) not in seen:
+            sub = g.upto(src)
+            cache, errors, _ = _run_capture(sub)
+            try:
+                ok = src not in errors and cache.get(src) is not None
+                seen[(src, src_out)] = schema_of(_value(sub, cache, src, src_out)) if ok else {}
+            except ValueError:  # a wire from a port the node no longer has
+                seen[(src, src_out)] = {}
+        out.setdefault(port, {}).update(seen[(src, src_out)])
     return out
 
 

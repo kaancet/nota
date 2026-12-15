@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .graph import Graph, inbound_of
+from .graph import Graph, evaluate, port_value
 from .registry import REGISTRY, ParamSpec, PortSpec, register
 
 loggr = logging.getLogger(__name__)
@@ -78,10 +78,11 @@ class CompositeSpec:
         for nid in g.topo():
             if nid in cache:
                 continue
-            n = g.nodes[nid]
-            cache[nid] = REGISTRY[n.kind].invoke(inbound_of(n, cache), n.params)
+            cache[nid] = evaluate(g, g.nodes[nid], cache)
 
-        return cache[self.output_node]
+        # a multi-output result node gives its primary (first) port: a composite has one output for now
+        out = REGISTRY[g.nodes[self.output_node].kind].outputs
+        return port_value(g, cache, self.output_node, out[0].name) if out else cache[self.output_node]
 
     def public(self) -> dict:
         return {
