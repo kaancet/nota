@@ -23,7 +23,7 @@ _CSV, _JSON, _IPC, _EXCEL, _PARQUET = (
 )
 _ACCEPTS = {
     "source.csv": _CSV, "source.ndjson": _JSON, "source.json": (".json",), "source.ipc": _IPC,
-    "source.excel": _EXCEL, "source.parquet": _PARQUET,
+    "source.excel": _EXCEL, "source.parquet": _PARQUET, "source.numpy": (".npy", ".npz"), "source.netcdf": (".nc",),
     "source.auto": (".csv", ".tsv", *_JSON, *_IPC, *_EXCEL, *_PARQUET),
 }
 
@@ -60,6 +60,8 @@ def _summary(nid: str, kind: str, payload: dict) -> str:
             body = f"expr {payload.get('repr', '')}"
         elif t == "scalar":
             body = f"scalar {payload.get('value')}"
+        elif t == "array":
+            body = "array " + " × ".join(f"{d} {s}" for d, s in zip(payload["dimensions"], payload["shape"]))
         else:
             body = t or "?"
     ms = payload.get("ms")

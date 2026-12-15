@@ -246,7 +246,7 @@ public partial class MainWindow : Window
     private static bool CanConnect(PortRef source, PortRef target)
     {
         if (ReferenceEquals(source.Node, target.Node)) return false;   // no wiring a node to itself
-        var strict = new HashSet<string> { "expr", "frame", "series" };
+        var strict = new HashSet<string> { "expr", "frame", "series", "array" };
         string a = source.Port.Type, b = target.Port.Type;
         if (target.IsParam) return !strict.Contains(a);   // a param takes a plain value (or any), never a table/expression
         return !(strict.Contains(a) && strict.Contains(b) && a != b);

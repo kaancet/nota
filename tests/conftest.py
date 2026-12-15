@@ -4,6 +4,16 @@ each test claims to cover (read by the coverage guard)."""
 import os
 import tempfile
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _clear_kept_arrays():
+    """The server keeps the last run's arrays for array_view; no test sees another's."""
+    from nota import server
+
+    server._ARRAYS.clear()
+
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "covers(kind): behavioral test for a builtin node kind")

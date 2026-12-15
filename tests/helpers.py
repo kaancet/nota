@@ -31,6 +31,16 @@ def preview_of(g: Graph, sink: str = "pv"):
 
 
 # a reusable in-memory source for expr/column tests (module 'helpers' -> not a builtin)
+@node("test.array", "Test")
+def _test_array() -> "xr.DataArray":
+    """3 trials x 2 neurons x 4 time points: time in seconds, an `opto` label on trial, values 0..23."""
+    import numpy as np
+    import xarray as xr
+
+    return xr.DataArray(np.arange(24.0).reshape(3, 2, 4), dims=("trial", "neuron", "time"), name="dff",
+                        coords={"time": [0.0, 0.033, 0.066, 0.1], "opto": ("trial", [True, False, True])})
+
+
 @node("test.source", "Test")
 def _test_source() -> pl.LazyFrame:
     return pl.LazyFrame({"g": ["a", "b", "a"], "v": [1, 2, 3]})

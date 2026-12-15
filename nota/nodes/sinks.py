@@ -6,14 +6,19 @@ frontend grid. write_* stream to disk without a full in-memory collect.
 
 import polars as pl
 
-from nota.core.preview import preview as _preview
+from nota.core.preview import preview as _preview, preview_rows
 from nota.core.registry import node
 
 
 @node("sink.preview", "Sink")
-def preview_sink(frame: object, *, n: int = 50) -> dict:
-    """Preview any value in the output panel: a table for a frame/series, or the value/expr otherwise."""
-    return _preview(frame, n)
+def preview_sink(frame: object, *, n: int = 0) -> dict:
+    """Preview any value in the output panel: a table for a frame/series, or the value/expr otherwise.
+
+    n: rows to show; 0 = Settings > General > Preview rows.
+    """
+    if type(frame).__name__ == "DataArray":
+        return frame  # an array passes through: the server previews it and keeps it for re-slicing the view
+    return _preview(frame, n or preview_rows())
 
 
 @node("sink.write_csv", "Sink")

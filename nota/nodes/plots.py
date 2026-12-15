@@ -580,23 +580,21 @@ def plot_qq(
 
 def _grid(frame: pl.LazyFrame, x: str, y: str, z: str) -> tuple:
     """Long table (one row per grid point) -> (z grid with rows along y, sorted x values, sorted y values)."""
-    import numpy as np
+    from nota.nodes.arrays import long_to_grid
 
     df = (frame.collect() if isinstance(frame, pl.LazyFrame) else frame).select(x, y, z).drop_nulls([x, y])
-    if df.select(x, y).is_duplicated().any():
-        raise ValueError(f"each {x}, {y} pair must appear once: summarize the table first")
-    xs, xi = np.unique(df[x].to_numpy(), return_inverse=True)
-    ys, yi = np.unique(df[y].to_numpy(), return_inverse=True)
+
     # ponytail: a grid = rows for at least a quarter of the x × y points. Scattered rows (every x and y new) leave
     # nothing to contour, and their n × n grid can be too big to allocate.
-    if len(xs) * len(ys) > 4 * len(df):
-        raise ValueError(
-            f"{x} and {y} don't form a grid: {len(df)} rows for {len(xs)} × {len(ys)} grid points. A contour plot "
-            f"needs one row per grid point, for example the mean {z} per rounded {x} and {y}. "
-            "For scattered points use a 2-D histogram (kind kde)."
-        )
-    grid = np.full((len(ys), len(xs)), np.nan)  # missing grid points stay empty
-    grid[yi, xi] = df[z].cast(pl.Float64).to_numpy()
+    def check(axes: list) -> None:
+        if len(axes[0]) * len(axes[1]) > 4 * len(df):
+            raise ValueError(
+                f"{x} and {y} don't form a grid: {len(df)} rows for {len(axes[1])} × {len(axes[0])} grid points. "
+                f"A contour plot needs one row per grid point, for example the mean {z} per rounded {x} and {y}. "
+                "For scattered points use a 2-D histogram (kind kde)."
+            )
+
+    grid, (ys, xs) = long_to_grid(df.with_columns(pl.col(z).cast(pl.Float64)), [y, x], z, check)  # rows along y
     return grid, xs, ys
 
 

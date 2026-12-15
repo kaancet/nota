@@ -25,7 +25,7 @@ def _has(required: set, actual) -> bool:
 
 def test_protocol_version_handshake():
     r = handle({"id": 1, "method": "server_info"})
-    assert r["result"]["protocol_version"] == PROTOCOL_VERSION == "1.9"   # 1.9: wires into params
+    assert r["result"]["protocol_version"] == PROTOCOL_VERSION == "1.10"   # 1.10: array ports, array_view
     methods = set(r["result"]["methods"])
     assert {"run_graph", "columns", "input_schema", "import_node", "create_node"} <= methods
 

@@ -16,6 +16,7 @@ $PY/pyinstaller --noconfirm --name nota-server --onedir \
   --paths . --collect-submodules nota \
   --collect-all polars --collect-all pyarrow --collect-all pingouin \
   --collect-all behaviz --collect-all fastexcel \
+  --collect-all xarray --collect-all h5netcdf --collect-all h5py \
   --specpath build --workpath build/pyi --distpath build/backend \
   packaging/server_entry.py >build/pyinstaller.log 2>&1 || { tail -20 build/pyinstaller.log; exit 1; }
 

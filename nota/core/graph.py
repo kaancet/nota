@@ -55,7 +55,7 @@ class Graph:
         # "scalar" is our fuzzy fallback -> stay permissive, only block strict!=strict.
         src_spec = REGISTRY.get(self.nodes[src].kind)
         src_out = next((o for o in src_spec.outputs if o.name == out), None) if src_spec else None
-        strict = {"expr", "frame", "series"}
+        strict = {"expr", "frame", "series", "array"}
         if src_out and ports.get(port):
             a, b = src_out.type, ports[port].type
             if a in strict and b in strict and a != b:
@@ -207,7 +207,7 @@ def evaluate(graph: Graph, n: GNode, cache: dict[str, Any]) -> Any:
 def _param_value(p, v: Any) -> Any:
     """A wired param value: a plain value, and one of the dropdown's options if it has them (checked only here,
     at run time: a wire can't know its value in advance)."""
-    if type(v).__module__.startswith("polars"):  # LazyFrame, DataFrame, Series, Expr
+    if type(v).__module__.startswith(("polars", "xarray")):  # LazyFrame, DataFrame, Series, Expr, DataArray
         raise ValueError(f"param {p.name!r} takes a value, got a {type(v).__name__}")
     choices = getattr(p, "choices", None)
     if choices and v not in choices:

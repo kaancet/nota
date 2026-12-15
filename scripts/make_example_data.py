@@ -5,6 +5,9 @@ trials.csv: 300 trials, half under a drug; brighter stimuli (contrast) give fast
     slows them; lick latency is skewed,
     pupil size is normal.
 accuracy_grid.csv: share of correct trials for every contrast x delay pair (a 10 x 10 grid).
+traces.parquet: 40 trials, every other one with opto; a list column `trace` (a sine wave plus noise, 30 Hz) of
+    uneven length (150 to 180 samples): for "List column → array".
+traces.npy: 20 neurons x 300 time points (float32), each neuron a noisy sine with its own phase: "Read NumPy file".
 """
 
 import csv
@@ -57,3 +60,23 @@ for i in range(10):
         accuracy = 0.5 + 0.48 * math.exp(-delay / 8) / (1 + math.exp(-(contrast - 0.35) * 12))
         grid.append((contrast, delay, round(accuracy, 3)))
 write("accuracy_grid.csv", ("contrast", "delay_s", "accuracy"), grid)
+
+# arrays (labelled n-D data): needs polars and numpy, so run this script with .venv/bin/python
+import numpy as np  # noqa: E402
+import polars as pl  # noqa: E402
+
+rng = random.Random(13)
+rows = []
+for trial in range(1, 41):
+    opto = trial % 2 == 0
+    n = rng.randint(150, 180)  # trials end at the animal's response: uneven lengths
+    trace = [round(math.sin(2 * math.pi * 2 * t / 30) * (1.5 if opto else 1.0) + rng.gauss(0, 0.3), 3) for t in range(n)]
+    rows.append({"trial": trial, "opto": opto, "trace": trace})
+pl.DataFrame(rows).write_parquet("examples/data/traces.parquet")
+print("wrote examples/data/traces.parquet (40 rows)")
+
+gen = np.random.default_rng(17)
+t = np.arange(300) / 30
+phase = gen.uniform(0, 2 * np.pi, size=(20, 1))
+np.save("examples/data/traces.npy", (np.sin(2 * np.pi * 0.5 * t + phase) + gen.normal(0, 0.2, (20, 300))).astype(np.float32))
+print("wrote examples/data/traces.npy (20 x 300)")

@@ -262,3 +262,28 @@ def test_required_param_fed_by_a_wire_runs_and_validates():
     assert handle({"id": 1, "method": "validate", "params": {"graph": doc}})["result"]["ok"]
     r = handle({"id": 2, "method": "run_graph", "params": {"graph": doc}})["result"]
     assert r["h"]["shape"] == [1, 2] and r["n"]["value"] == 1
+
+
+@node("test.rows30", "Test")
+def _rows30() -> pl.LazyFrame:
+    return pl.LazyFrame({"i": list(range(30))})
+
+
+@node("test.array30", "Test")
+def _array30() -> "xr.DataArray":
+    import xarray as xr
+
+    return xr.DataArray(list(range(30)), dims=("i",))
+
+
+def test_preview_rows_setting_sets_rows_for_tables_and_arrays(tmp_path, monkeypatch):
+    # Settings > General > Preview rows: the output panel's row count when the request names none
+    f = tmp_path / "settings.json"
+    f.write_text(json.dumps({"preview_rows": 12}))
+    monkeypatch.setenv("NOTA_SETTINGS", str(f))
+    g = Graph().add("s", "test.rows30").add("a", "test.array30").add("pv", "sink.preview").connect("s", "pv")
+    r = handle({"id": 1, "method": "run_graph", "params": {"graph": g.to_dict()}})["result"]
+    assert len(r["s"]["rows"]) == 12 and len(r["pv"]["rows"]) == 12   # sink.preview n=0 follows the setting
+    assert len(r["a"]["rows"]) == 12 and r["a"]["truncated"]
+    f.write_text(json.dumps({"preview_rows": 20}))   # array_view (a view change) reads it again
+    assert len(handle({"id": 2, "method": "array_view", "params": {"node_id": "a"}})["result"]["rows"]) == 20

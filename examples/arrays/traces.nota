@@ -1,0 +1,98 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "src",
+      "kind": "source.parquet",
+      "x": 60,
+      "y": 60,
+      "params": {
+        "path": "examples/data/traces.parquet"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "arr",
+      "kind": "array.from_list_column",
+      "x": 380,
+      "y": 60,
+      "params": {
+        "column": "trace",
+        "row_dimension": "trial",
+        "row_values": "trial",
+        "sample_dimension": "time",
+        "labels": "opto",
+        "uneven": "pad with missing values"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "pv1",
+      "kind": "sink.preview",
+      "x": 760,
+      "y": 60,
+      "params": {
+        "n": 0
+      },
+      "collapsed": false
+    },
+    {
+      "id": "npy",
+      "kind": "source.numpy",
+      "x": 60,
+      "y": 420,
+      "params": {
+        "path": "examples/data/traces.npy",
+        "dimensions": "neuron, time",
+        "key": ""
+      },
+      "collapsed": false
+    },
+    {
+      "id": "tab",
+      "kind": "array.to_table",
+      "x": 380,
+      "y": 420,
+      "params": {
+        "value_name": "dff"
+      },
+      "collapsed": false
+    },
+    {
+      "id": "pv2",
+      "kind": "sink.preview",
+      "x": 760,
+      "y": 420,
+      "params": {
+        "n": 0
+      },
+      "collapsed": false
+    }
+  ],
+  "edges": [
+    {
+      "sourceId": "src",
+      "sourceOut": "out",
+      "targetId": "arr",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "arr",
+      "sourceOut": "out",
+      "targetId": "pv1",
+      "targetIn": "frame"
+    },
+    {
+      "sourceId": "npy",
+      "sourceOut": "out",
+      "targetId": "tab",
+      "targetIn": "array"
+    },
+    {
+      "sourceId": "tab",
+      "sourceOut": "out",
+      "targetId": "pv2",
+      "targetIn": "frame"
+    }
+  ]
+}

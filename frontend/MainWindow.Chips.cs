@@ -290,7 +290,7 @@ public partial class MainWindow : Window
             if (n is null) continue;
             foreach (Edge e in _edges.Where(e => e.TargetId == id))
             {
-                bool frameIn = n.Type.Inputs.Any(i => i.Name == e.TargetIn && i.Type == "frame");
+                bool frameIn = n.Type.Inputs.Any(i => i.Name == e.TargetIn && IsTableType(i.Type));
                 if (!frameIn && affected.Add(e.SourceId)) stack.Push(e.SourceId);
             }
         }
@@ -304,7 +304,10 @@ public partial class MainWindow : Window
 
     // --- dtype refresh after a Run: the payloads already carry each table's schema ---
 
-    private bool HasFrameInput(NodeInstance n) => n.Type.Inputs.Any(i => i.Type == "frame");
+    // tables and arrays both have "columns" for the chips (an array: its dimensions, then its labels)
+    private static bool IsTableType(string t) => t is "frame" or "array";
+
+    private bool HasFrameInput(NodeInstance n) => n.Type.Inputs.Any(i => IsTableType(i.Type));
 
     // (node id, output port) of the table(s) wired into `node`'s frame inputs (expression nodes: into their consumer's)
     private List<(string Id, string Port)> ConnectedFrameSources(NodeInstance node)
@@ -312,7 +315,7 @@ public partial class MainWindow : Window
         NodeInstance? Get(string id) => _nodes.FirstOrDefault(n => n.Id == id);
 
         List<Edge> FrameEdges(NodeInstance n) =>
-            _edges.Where(e => e.TargetId == n.Id && n.Type.Inputs.Any(i => i.Name == e.TargetIn && i.Type == "frame")).ToList();
+            _edges.Where(e => e.TargetId == n.Id && n.Type.Inputs.Any(i => i.Name == e.TargetIn && IsTableType(i.Type))).ToList();
 
         // a non-table output (group_by) passes through to the table it was built from; the wire's port decides
         (string, string) TableOf(string id, string port)
@@ -321,7 +324,7 @@ public partial class MainWindow : Window
             {
                 NodeInstance? n = Get(id);
                 if (n is null || n.Type.Outputs.Count == 0) break;
-                if ((n.Type.Outputs.FirstOrDefault(o => o.Name == port) ?? n.Type.Outputs[0]).Type == "frame") break;
+                if (IsTableType((n.Type.Outputs.FirstOrDefault(o => o.Name == port) ?? n.Type.Outputs[0]).Type)) break;
                 List<Edge> up = FrameEdges(n);
                 if (up.Count == 0) break;
                 (id, port) = (up[0].SourceId, up[0].SourceOut);

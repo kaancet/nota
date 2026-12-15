@@ -20,12 +20,13 @@ public partial class MainWindow
     // plot_row_limit: nota/nodes/plots.py, row_limit(). plot_window: "app" | "browser" (ShowPlot).
     // copy_*, decimal_sep ("." | "," | "system"), excel_numbers ("styled" | "plain"): Copy / Save… (Export.cs).
     // replace_then_run: ReplaceSource (DataFile.cs). data_cache, data_cache_mb: nota/nodes/sources.py, _cached().
+    // preview_rows: nota/core/preview.py, preview_rows() (tables and arrays in the output panel).
     private sealed record NotaSettings(string theme, int apa_decimals = 2, int apa_p_decimals = 3,
                                        int plot_row_limit = 10_000, string plot_window = "app",
                                        bool copy_all_or_nothing = true, int copy_row_limit = 100_000,
                                        string decimal_sep = ".", string excel_numbers = "styled",
                                        bool replace_then_run = false,
-                                       bool data_cache = true, int data_cache_mb = 6144);
+                                       bool data_cache = true, int data_cache_mb = 6144, int preview_rows = 50);
 
     // the decimal separator Copy and Save… as CSV use
     private string DecimalSep => _settings.decimal_sep == "system"
@@ -87,7 +88,8 @@ public partial class MainWindow
         // left: page list; right: the selected page (Claude Desktop style)
         (string Name, Func<Control[]> Build)[] pages =
         {
-            ("General", () => new[] { Section("Appearance", Row("Theme", ThemeToggle())), Section("Data cache", DataCacheRows()),
+            ("General", () => new[] { Section("Appearance", Row("Theme", ThemeToggle())), Section("Output panel", OutputRows()),
+                                      Section("Data cache", DataCacheRows()),
                                       Section("AI integration", NotYet()) }),
             ("Input/Output", () => new[] { Section("Copy / export", CopyExportRows()), Section("Workflow", WorkflowRows()) }),
             ("Statistics", () => new[] { Section("APA results", ApaRows()) }),
@@ -294,6 +296,15 @@ public partial class MainWindow
         };
     }
 
+    private Control[] OutputRows() => new[]
+    {
+        SettingRow("Preview rows",
+            "Rows the output panel shows for a table or an array (arrays show up to 500 columns). Takes effect at the " +
+            "next Run. More rows make every Run send more to the app.",
+            null, IntInput(_settings.preview_rows, 10, 1000, v => { _settings = _settings with { preview_rows = v }; SaveSettings(); },
+                step: 10, width: 110)),
+    };
+
     private Control[] WorkflowRows() => new[]
     {
         SettingRow("Run after replacing a data file",
@@ -353,7 +364,8 @@ public partial class MainWindow
                     v => { _settings = _settings with { data_cache = v == "on" }; SaveSettings(); Refresh(); })),
             SettingRow("Memory limit",
                 "Least recently used files are dropped to stay under it. A file whose table is bigger than the limit " +
-                "is read from disk every time. A loaded table is often several times bigger than the file.",
+                "is read from disk every time. A loaded table is often several times bigger than the file. " +
+                "Arrays from the last Run are kept separately (to change their view without a Run) and are not counted here.",
                 null, limit),
             warning,
         };

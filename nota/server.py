@@ -16,6 +16,8 @@ Methods:
   schema       {graph, node_id, out?}   -> {col: dtype}  (no full run; default: the primary port)
   columns      {graph, node_id}         -> [str]  column names relevant to that node (per wired source port)
   validate     {graph}                  -> {ok, issues}  (cycles / missing ports / bad kinds)
+  array_view   {node_id, out?, rows?, columns?, index?, n?} -> an array payload re-sliced from the last run
+                                           (1.10; never runs the graph)
 
 Graph doc `inputs` keys name a port, or (1.9) a param: the wired value overrides the typed one for the run.
 """
@@ -43,7 +45,7 @@ from nota.core import Graph, create_node, import_function, load_user_imports, lo
 import polars as pl
 
 from nota.core.graph import evaluate, port_value
-from nota.core.preview import frame_payload, preview, schema_of
+from nota.core.preview import array_view, frame_payload, is_array, preview, preview_rows, schema_of
 from nota.core.registry import REGISTRY
 
 # load_user_nodes() is called in main() so tests don't read ~/.nota
@@ -54,7 +56,7 @@ _ERRORS = (Exception, pl.exceptions.PanicException)
 # Bump on any change to the message shapes (see PROTOCOL.md):
 #   minor -> additive/backward-compatible (new optional field or method)
 #   major -> breaking (renamed/removed field, changed meaning)
-PROTOCOL_VERSION = "1.9"
+PROTOCOL_VERSION = "1.10"
 
 
 def _missing_input(spec, n) -> Any:
@@ -142,10 +144,30 @@ def _value(g: Graph, cache: dict, nid: str, out: str | None = None) -> Any:
     return port_value(g, cache, nid, out or (spec.outputs[0].name if spec and spec.outputs else "out"))
 
 
+# ponytail: the last array of every array node of the last run, keyed (node id, port; None = primary), so
+# array_view re-slices without running. Memory grows with the number of array nodes; keep only the selected
+# node's if that hurts. Not counted in the data cache budget (data_cache_mb).
+_ARRAYS: dict[tuple[str, str | None], Any] = {}
+
+
+def _keep_arrays(g: Graph, nid: str, value: Any) -> None:
+    ports = _out_ports(g, nid)
+    for i, p in enumerate(ports or [None]):
+        v = value if p is None else value[p]
+        if is_array(v):
+            _ARRAYS[(nid, p)] = v
+            if i == 0:
+                _ARRAYS[(nid, None)] = v
+
+
 def _run_graph(params: dict) -> dict:
     g = Graph.from_dict(params["graph"])
-    n = params.get("n", 50)
+    n = params.get("n") or preview_rows()
     cache, errors, meta = _run_capture(g)
+    _ARRAYS.clear()
+    for nid in g.nodes:
+        if nid not in errors:
+            _keep_arrays(g, nid, cache[nid])
 
     # one value per (node, port); port None = a single-output node
     vals = {(nid, p): cache[nid] if p is None else cache[nid][p]
@@ -182,10 +204,12 @@ def _run_graph(params: dict) -> dict:
 
 
 def _preview(params: dict) -> dict:
-    node_id, port, n = params["node_id"], params.get("out"), params.get("n", 50)
+    node_id, port, n = params["node_id"], params.get("out"), params.get("n") or preview_rows()
     g = Graph.from_dict(params["graph"]).upto(node_id)  # run only what feeds this node
     cache, errors, meta = _run_capture(g)
     ports = _out_ports(g, node_id)
+    if node_id not in errors:
+        _keep_arrays(g, node_id, cache[node_id])
     if node_id in errors:
         payload = errors[node_id]
     elif ports and not port:
@@ -193,6 +217,15 @@ def _preview(params: dict) -> dict:
     else:
         payload = preview(_value(g, cache, node_id, port), n)
     return {**payload, **meta.get(node_id, {})}
+
+
+def _array_view(params: dict) -> dict:
+    """Another view of a node's array from the last run or preview: rows/columns dimensions, positions of the
+    others. Never runs the graph."""
+    da = _ARRAYS.get((params["node_id"], params.get("out") or None))
+    if da is None:
+        raise ValueError("no array kept for this node: run the graph first")
+    return array_view(da, params.get("rows"), params.get("columns"), params.get("index"), params.get("n") or preview_rows())
 
 
 @_peek
@@ -216,7 +249,7 @@ def _frame_inputs(g: Graph, nid: str) -> list[tuple[str, str, str]]:
     """
     def frame_ports(x: str) -> list[str]:
         spec = REGISTRY.get(g.nodes[x].kind)
-        return [p.name for p in spec.inputs if p.type == "frame"] if spec else []
+        return [p.name for p in spec.inputs if p.type in ("frame", "array")] if spec else []
 
     def raw_wired(x: str, ports: list[str]) -> list[tuple[str, str]]:
         return [(src, out) for p in ports for src, out in g.nodes[x].inputs.get(p, [])]
@@ -230,7 +263,7 @@ def _frame_inputs(g: Graph, nid: str) -> list[tuple[str, str, str]]:
             spec = REGISTRY.get(g.nodes[x].kind)
             if spec is None or not spec.outputs:
                 break
-            if next((p.type for p in spec.outputs if p.name == out), spec.outputs[0].type) == "frame":
+            if next((p.type for p in spec.outputs if p.name == out), spec.outputs[0].type) in ("frame", "array"):
                 break
             up = raw_wired(x, frame_ports(x))
             if not up:
@@ -329,6 +362,7 @@ HANDLERS = {
     "validate": _validate,
     "import_node": _import_node,
     "create_node": _create_node,
+    "array_view": _array_view,
 }
 
 

@@ -36,7 +36,7 @@ PARAM_KW = "param_kw"  # optional primitive -> keyword param widget
 class Slot:
     kind: str
     name: str
-    ptype: str  # "expr" | "frame" | "series" | "scalar"
+    ptype: str  # "expr" | "frame" | "series" | "array" | "figure" | "any" | "scalar"
     by_kw: bool = False  # param slots: pass by keyword (anything not positional-only)
 
 
@@ -141,6 +141,8 @@ def _classify(ann: Any) -> str:
         str: kind classification name
     """
     a = str(ann)
+    if "DataArray" in a:  # xarray.DataArray (real or string annotation): a labelled n-D array
+        return "array"
     if "Expr" in a:
         return "expr"
     if "Frame" in a:  # DataFrame / LazyFrame
@@ -344,7 +346,7 @@ def build_spec(fn: Callable, kind: str, category: str, is_method: bool, namespac
             inputs.append(PortSpec(p.name, t, variadic=True, optional=True))
         elif p.kind == p.VAR_KEYWORD:
             continue  # ignore **kwargs for the prototype
-        elif _classify(p.annotation) in ("expr", "frame", "series", "any", "figure"):
+        elif _classify(p.annotation) in ("expr", "frame", "series", "any", "figure", "array"):
             t = _classify(p.annotation)
             opt = p.default is not inspect._empty
             slots.append(Slot(PORT_OR_LITERAL, p.name, t))

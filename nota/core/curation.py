@@ -53,6 +53,8 @@ COMMON: dict[str, tuple[str, str]] = {
     "source.sample": ("Source", "Sample data"),
     "source.csv": ("Source", "Read CSV"),
     "source.parquet": ("Source", "Read Parquet"),
+    "source.numpy": ("Source", "Read NumPy file"),
+    "source.netcdf": ("Source", "Read NetCDF"),
     "source.excel": ("Source", "Read Excel"),
     "source.ndjson": ("Source", "Read JSON Lines"),
     "source.ipc": ("Source", "Read Arrow"),
@@ -149,6 +151,12 @@ COMMON: dict[str, tuple[str, str]] = {
     "sink.preview": ("Sink", "Preview"),
     "sink.write_csv": ("Sink", "Write CSV"),
     "sink.write_parquet": ("Sink", "Write Parquet"),
+    "sink.write_numpy": ("Sink", "Write NumPy file"),
+    "sink.write_netcdf": ("Sink", "Write NetCDF"),
+    # Array: labelled n-D arrays (protocol 1.10)
+    "array.from_table": ("Array", "Table → array"),
+    "array.from_list_column": ("Array", "List column → array"),
+    "array.to_table": ("Array", "Array → table"),
     "sink.write_excel": ("Sink", "Write Excel"),
     "sink.write_ods": ("Sink", "Write ODS"),
     "sink.write_ndjson": ("Sink", "Write NDJSON"),
@@ -216,6 +224,12 @@ WIDGETS: dict[str, dict[str, str]] = {
     "expr.column": {"name": "column"},
     "expr.columns": {"names": "columns"},
     "sink.plot.hist1D": {"bins": "text"},  # numbers, so no column autocomplete
+    "source.numpy": {"dimensions": "text", "key": "text"},
+    "source.netcdf": {"variable": "text"},
+    "array.from_table": {"dimensions": "columns", "value": "column", "labels": "columns"},
+    "array.from_list_column": {"column": "column", "row_values": "column", "labels": "columns",
+                               "row_dimension": "text", "sample_dimension": "text"},
+    "array.to_table": {"value_name": "text"},
 }
 
 
@@ -242,6 +256,11 @@ ALIASES: dict[str, list[str]] = {
     "sink.preview": ["show", "table", "view"],
     "sink.write_csv": ["export", "save csv"],
     "sink.write_parquet": ["export", "save parquet"],
+    "source.numpy": ["npy", "npz", "numpy", "matrix", "suite2p"],
+    "source.netcdf": ["nc", "netcdf", "xarray", "hdf5"],
+    "array.from_table": ["to xarray", "matrix", "tensor", "pivot to array"],
+    "array.from_list_column": ["traces", "stack lists", "trial by time"],
+    "array.to_table": ["to dataframe", "to polars", "flatten", "long"],
     "sink.write_excel": ["export", "save excel"],
     "sink.write_ods": ["export", "save ods"],
     "sink.write_ndjson": ["export", "save ndjson"],

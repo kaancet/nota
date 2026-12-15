@@ -494,7 +494,7 @@ public partial class MainWindow : Window
         string name = kind[(kind.LastIndexOf('.') + 1)..];
         if (!name.StartsWith("write_") && !name.StartsWith("sink_")) return null;
         string fmt = name[(name.IndexOf('_') + 1)..];
-        return fmt switch { "excel" => "xlsx", "ipc" => "arrow", "" => null, _ => fmt };
+        return fmt switch { "excel" => "xlsx", "ipc" => "arrow", "numpy" => "npy", "netcdf" => "nc", "" => null, _ => fmt };
     }
 
     // writers: a Save dialog, so a new file name can be typed (the Open dialog only accepts existing files)
@@ -841,6 +841,7 @@ public partial class MainWindow : Window
         "series" => Brush("#FFB300"),  // amber
         "scalar" => Brush("#DB6060"),  // soft red
         "figure" => Brush("#42A5F5"), // blue
+        "array" => Brush("#EC407A"),   // pink: labelled n-D array (1.10)
         _ => Brush("#90A4AE"),         // any / unknown = grey
     };
 
@@ -889,6 +890,7 @@ public partial class MainWindow : Window
             "frame" => "DataFrame",
             "expr" => "Expr",
             "series" => "Series",
+            "array" => "Array",
             _ => type,
         };
 
@@ -920,6 +922,7 @@ public partial class MainWindow : Window
             ("series", "#FFB300", "Series"),
             ("scalar", "#DB6060", "Scalar"),
             ("figure", "#42A5F5", "Figure (plot overlay)"),
+            ("array",  "#EC407A", "Array (labelled, any number of dimensions)"),
             ("any",    "#90A4AE", "Any / Unknown"),
         };
 

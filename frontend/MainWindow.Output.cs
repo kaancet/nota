@@ -36,7 +36,7 @@ public partial class MainWindow : Window
         JsonElement shown = ran ? OutputOf(payload, _outPort.GetValueOrDefault(id!)) : default;
         ExportBar.IsVisible = ran && shown.TryGetProperty("type", out JsonElement type) && type.GetString() == "frame";
         Control content = ran
-            ? BuildOutput(shown, payload)
+            ? BuildOutput(shown, payload, (id!, _outPort.GetValueOrDefault(id!)))
             : new TextBlock { Text = "(Run the graph, then click a node)", Foreground = ThemeSubtext };
         if (ran && PortToggle(payload, id!) is Control toggle)
         {
@@ -65,8 +65,9 @@ public partial class MainWindow : Window
         return toggle;
     }
 
-    // `p`: what to show; `node`: the node's whole payload, which carries its timing and log (1.6)
-    private static Control BuildOutput(JsonElement p, JsonElement? node = null)
+    // `p`: what to show; `node`: the node's whole payload, which carries its timing and log (1.6);
+    // `at`: the node id + port shown, for an array's view controls (1.10)
+    private Control BuildOutput(JsonElement p, JsonElement? node = null, (string Id, string? Port)? at = null)
     {
         JsonElement meta = node ?? p;
         Control body;
@@ -76,6 +77,7 @@ public partial class MainWindow : Window
             body = p.GetProperty("type").GetString() switch
             {
                 "frame" => BuildTable(p),   // a DataGrid -> brings its own virtualized scrolling
+                "array" => at is { } a ? BuildArrayOutput(p, a.Id, a.Port) : BuildTable(p),
                 "expr" => Scroll(new TextBlock { Text = p.GetProperty("repr").GetString(), Foreground = ThemeText, TextWrapping = TextWrapping.Wrap }),
                 "html" => Scroll(BuildPlotOutput(p)),
                 _ => Scroll(new TextBlock { Text = CellText(p.GetProperty("value")), Foreground = ThemeText, TextWrapping = TextWrapping.Wrap }),
@@ -123,9 +125,20 @@ public partial class MainWindow : Window
             string rows = dims[0].ValueKind == JsonValueKind.Null ? "?" : dims[0].GetInt32().ToString();
             int cols = dims[1].GetInt32();
             parts.Add($"{rows} rows × {cols} cols");
-            if (p.TryGetProperty("truncated", out JsonElement tr) && tr.ValueKind == JsonValueKind.True) parts.Add("first 50 shown");
+            if (p.TryGetProperty("truncated", out JsonElement tr) && tr.ValueKind == JsonValueKind.True)
+                parts.Add($"first {p.GetProperty("rows").GetArrayLength()} shown");
             int shown = p.GetProperty("columns").GetArrayLength();
             if (cols - shown > 0) parts.Add($"+{cols - shown} more columns hidden");
+        }
+        else if (t.ValueKind == JsonValueKind.String && t.GetString() == "array")
+        {
+            // Array · float64 · trial 120 × neuron 64 × time 300 · first 50 rows shown · +100 columns hidden
+            var dims = p.GetProperty("dimensions").EnumerateArray().Select(d => d.GetString())
+                .Zip(p.GetProperty("shape").EnumerateArray().Select(s => s.GetInt32()), (d, s) => $"{d} {s}");
+            parts.Add($"Array · {p.GetProperty("dtype").GetString()} · {string.Join(" × ", dims)}");
+            if (p.TryGetProperty("truncated", out JsonElement tr) && tr.ValueKind == JsonValueKind.True)
+                parts.Add($"first {p.GetProperty("rows").GetArrayLength()} rows shown");
+            if (p.TryGetProperty("columns_hidden", out JsonElement ch) && ch.GetInt32() > 0) parts.Add($"+{ch.GetInt32()} columns hidden");
         }
         if (meta.TryGetProperty("ms", out JsonElement ms) && ms.ValueKind == JsonValueKind.Number) parts.Add($"{ms.GetDouble()} ms");
         return parts.Count == 0 ? null
@@ -211,7 +224,15 @@ public partial class MainWindow : Window
             string head = cols[i];
             if (hasSchema && schema.TryGetProperty(cols[i], out JsonElement dt) && dt.ValueKind == JsonValueKind.String)
                 head = $"{cols[i]}  {dt.GetString()}";
-            dg.Columns.Add(new DataGridTextColumn { Header = head, Binding = new Binding($"[{i}]") });
+            object header = head;
+            // an array's column-dimension labels (1.10) -> the header's tooltip, e.g. "phase: pre"
+            if (p.TryGetProperty("column_labels", out JsonElement cl) && cl.TryGetProperty(cols[i], out JsonElement labs))
+            {
+                var tb = new TextBlock { Text = head };
+                ToolTip.SetTip(tb, string.Join("\n", labs.EnumerateObject().Select(l => $"{l.Name}: {CellText(l.Value)}")));
+                header = tb;
+            }
+            dg.Columns.Add(new DataGridTextColumn { Header = header, Binding = new Binding($"[{i}]") });
         }
         return dg;   // row/col counts + "N hidden" now live in the output header (BuildHeader)
     }

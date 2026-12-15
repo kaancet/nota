@@ -16,8 +16,10 @@ public partial class MainWindow : Window
     // keep in sync with nota/nodes/sources.py _BY_EXT
     private static readonly string[] DataExts =
         { ".csv", ".tsv", ".parquet", ".pq", ".json", ".ndjson", ".arrow", ".ipc", ".feather", ".ods", ".xlsx", ".xls" };
+    // labelled arrays (1.10): opened as Source + Preview (stats.profile reads tables only)
+    private static readonly string[] ArrayExts = { ".npy", ".npz", ".nc" };
     private static readonly FilePickerFileType DataFileType =
-        new("data file") { Patterns = DataExts.Select(x => "*" + x).ToArray() };
+        new("data file") { Patterns = DataExts.Concat(ArrayExts).Select(x => "*" + x).ToArray() };
 
     // --- replace a source's file: the same pipeline on new data ---
     // source kind -> extensions it reads; keep in sync with nota/cli.py _ACCEPTS
@@ -30,6 +32,8 @@ public partial class MainWindow : Window
         ["source.json"] = new[] { ".json" },
         ["source.ipc"] = new[] { ".arrow", ".ipc", ".feather" },
         ["source.excel"] = new[] { ".xlsx", ".xls", ".ods" },
+        ["source.numpy"] = new[] { ".npy", ".npz" },
+        ["source.netcdf"] = new[] { ".nc" },
     };
 
     // the topmost source node under a canvas point, if any
@@ -100,7 +104,7 @@ public partial class MainWindow : Window
         if (prof is null) { SetStatus("backend lacks stats.profile", StatusKind.Error); return; }
 
         var ok = list.Where(p => System.IO.Directory.Exists(p)
-                                 || DataExts.Contains(System.IO.Path.GetExtension(p).ToLowerInvariant())).ToList();
+                                 || DataExts.Concat(ArrayExts).Contains(System.IO.Path.GetExtension(p).ToLowerInvariant())).ToList();
         foreach (string bad in list.Except(ok))
             SetStatus($"unsupported file type: {System.IO.Path.GetExtension(bad)}", StatusKind.Warning);
         if (ok.Count == 0) return;
@@ -117,7 +121,8 @@ public partial class MainWindow : Window
             string kind = folder ? "source.folder" : SourceExts.First(kv => kv.Key != "source.auto" && kv.Value.Contains(ext)).Key;
             NodeType src = _allTypes.First(t => t.Kind == kind);
             NodeInstance s = AddNode(src, x, yy, $"n{_nextId++}•", new() { [folder ? "folder" : "path"] = ok[i] });
-            NodeInstance p = AddNode(prof, x + 320, yy, $"n{_nextId++}•");
+            NodeType partner = ArrayExts.Contains(ext) ? _allTypes.First(t => t.Kind == "sink.preview") : prof;
+            NodeInstance p = AddNode(partner, x + 320, yy, $"n{_nextId++}•");
             pairs.Add((s, p));
             lastProfile = p;
             NodeCanvas.UpdateLayout();   // source nodes differ in height (Read CSV is tall)
