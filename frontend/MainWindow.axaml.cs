@@ -250,7 +250,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private const string ProtocolMajor = "1";   // PROTOCOL.md: the frontend refuses a MAJOR mismatch
+    private const string ProtocolMajor = "2";   // PROTOCOL.md: the frontend refuses a MAJOR mismatch
 
     private string? _protocol;   // the server's, for diagnostics
 

@@ -1,92 +1,166 @@
-"""Composite (macro) nodes: a saved sub-graph registered as one runnable palette node."""
+"""Groups (composite nodes, protocol 2.0): a sub-graph with Group Input / Group Output registered as one node."""
 
+import json
+
+import pytest
+
+import helpers  # noqa: F401  -- test.source
 import nota.nodes  # noqa: F401  -- source.sample / sink.preview / LazyFrame.head
-from nota.core import REGISTRY, Graph, create_node, load_user_nodes, manifest, run
-
-# inner graph: io.input(frame) -> LazyFrame.head(n) -> io.output
-# expose the frame as a wired port; promote head's `n` as a composite param (default 3).
-_DEFN = {
-    "name": "Top rows",
-    "kind": "composite.top_rows",
-    "inputs": [{"name": "frame", "type": "frame"}],
-    "params": [{"name": "n", "type": "int", "default": 3}],
-    "outputs": [{"name": "out", "type": "frame"}],
-    "input_of": {"frame": "in"},
-    "promoted": [["h", "n", "n", 3]],
-    "output_node": "o",
-    "subgraph": {"nodes": [
-        {"id": "in", "kind": "io.input", "params": {}, "inputs": {}},
-        {"id": "h", "kind": "LazyFrame.head", "params": {"n": 3}, "inputs": {"self": [["in", "out"]]}},
-        {"id": "o", "kind": "io.output", "params": {}, "inputs": {"value": [["h", "out"]]}},
-    ]},
-}
+from nota.core import REGISTRY, Graph, group_info, load_user_nodes, manifest, register_groups, run
+from nota.server import handle
 
 
-def _outer(n: int | None) -> Graph:
-    g = Graph().add("src", "source.sample")
-    g.add("c", "composite.top_rows", {"n": n} if n is not None else {})
-    g.add("pv", "sink.preview")
-    g.connect("src", "c", "frame")
-    g.connect("c", "pv")
-    return g
+def _defn(kind="composite.top", **over):
+    """df -> head(k) -> `top`; df -> drop_missing -> `clean` (.nota form: nodes + edges)."""
+    d = {
+        "name": "Top", "kind": kind, "doc": "first rows",
+        "interface": {"inputs": [{"name": "df"}, {"name": "k", "default": 3, "doc": "rows"}],
+                      "outputs": [{"name": "top"}, {"name": "clean"}]},
+        "nodes": [
+            {"id": "gi", "kind": "io.group_input", "params": {}},
+            {"id": "h", "kind": "LazyFrame.head", "params": {"n": 5}},
+            {"id": "dm", "kind": "simple.drop_missing", "params": {}},
+            {"id": "go", "kind": "io.group_output", "params": {}},
+        ],
+        "edges": [
+            {"sourceId": "gi", "sourceOut": "df", "targetId": "h", "targetIn": "self"},
+            {"sourceId": "gi", "sourceOut": "k", "targetId": "h", "targetIn": "n"},
+            {"sourceId": "gi", "sourceOut": "df", "targetId": "dm", "targetIn": "frame"},
+            {"sourceId": "h", "sourceOut": "out", "targetId": "go", "targetIn": "top"},
+            {"sourceId": "dm", "sourceOut": "out", "targetId": "go", "targetIn": "clean"},
+        ],
+    }
+    return {**d, **over}
 
 
-def test_composite_runs_as_one_node(tmp_path):
-    entry = create_node(_DEFN, tmp_path)
-    assert entry["kind"] == "composite.top_rows"
-    assert entry["category"] == "User generated"
-    assert entry["inputs"][0]["type"] == "frame"
-    assert entry["params"][0]["name"] == "n"
-
-    assert run(_outer(2))["pv"]["shape"][0] == 2          # param override
-    assert run(_outer(None))["pv"]["shape"][0] == 3       # promoted default (sample has 5 rows)
+def _outer(kind="composite.top", params=None, out="top"):
+    g = Graph().add("src", "source.sample").add("c", kind, params or {}).add("pv", "sink.preview")
+    return g.connect("src", "c", "df").connect("c", "pv", "frame", out=out)
 
 
-def test_composite_in_common_manifest(tmp_path):
-    create_node(_DEFN, tmp_path)
-    m = {e["kind"]: e for e in manifest("common")}
-    assert m["composite.top_rows"]["category"] == "User generated"
+@pytest.fixture(autouse=True)
+def _drop_groups():
+    yield
+    for k in [k for k in REGISTRY if k.startswith("composite.")]:
+        del REGISTRY[k]
 
 
-def test_composite_persists_and_reloads(tmp_path):
-    create_node(_DEFN, tmp_path)
-    del REGISTRY["composite.top_rows"]                     # simulate a fresh process
-    assert "composite.top_rows" in load_user_nodes(tmp_path)
-    assert run(_outer(2))["pv"]["shape"][0] == 2
+def test_instance_schema():
+    e = group_info(_defn())
+    assert e["kind"] == "composite.top" and e["category"] == "User generated" and e["label"] == "Top"
+    assert [(p["name"], p["type"]) for p in e["inputs"]] == [("df", "frame")]          # frame port -> port
+    (k,) = e["params"]                                                                 # param target -> param
+    assert (k["name"], k["type"], k["default"], k["doc"]) == ("k", "int", 3, "rows")
+    assert [(p["name"], p["type"]) for p in e["outputs"]] == [("top", "frame"), ("clean", "frame")]
+    assert {m["kind"]: m for m in manifest("common")}["composite.top"]["category"] == "User generated"
 
 
-def test_build_rejects_self_reference_and_cycle(tmp_path):
-    import pytest
-
-    bad_self = {**_DEFN, "subgraph": {"nodes": [
-        {"id": "x", "kind": "composite.top_rows", "params": {}, "inputs": {}},
-    ]}, "output_node": "x"}
-    with pytest.raises(ValueError):
-        create_node(bad_self, tmp_path)
+def test_two_outputs_and_param_default_or_override():
+    group_info(_defn())
+    assert run(_outer())["pv"]["shape"][0] == 3                       # interface default
+    assert run(_outer(params={"k": 2}))["pv"]["shape"][0] == 2        # instance param
+    assert run(_outer(out="clean"))["pv"]["shape"][0] == 5            # second output (sample: 5 rows)
 
 
-def test_from_dict_copies_params(tmp_path):
-    """H2: invoke doesn't mutate the spec's definition via aliased params."""
-    create_node(_DEFN, tmp_path)
-    spec = REGISTRY["composite.top_rows"]
-    orig_n = spec.definition["subgraph"]["nodes"][1]["params"]["n"]
-    run(_outer(2))
-    assert spec.definition["subgraph"]["nodes"][1]["params"]["n"] == orig_n
+def test_param_input_takes_a_wire():
+    group_info(_defn())
+    g = _outer().add("k", "value.int", {"value": 1}).connect("k", "c", "k")
+    assert run(g)["pv"]["shape"][0] == 1
 
 
-def test_composite_input_wired_into_an_inner_param(tmp_path):
-    # 1.9: grouping a node whose param is fed from outside makes that wire a composite input (scalar)
-    defn = {**_DEFN, "kind": "composite.top_k", "name": "Top k",
-            "inputs": [{"name": "frame", "type": "frame"}, {"name": "k", "type": "scalar"}],
-            "params": [], "promoted": [], "input_of": {"frame": "in", "k": "kin"},
-            "subgraph": {"nodes": [
-                {"id": "in", "kind": "io.input", "params": {}, "inputs": {}},
-                {"id": "kin", "kind": "io.input", "params": {}, "inputs": {}},
-                {"id": "h", "kind": "LazyFrame.head", "params": {"n": 99},
-                 "inputs": {"self": [["in", "out"]], "n": [["kin", "out"]]}},
-                {"id": "o", "kind": "io.output", "params": {}, "inputs": {"value": [["h", "out"]]}},
-            ]}}
-    create_node(defn, tmp_path)
-    g = Graph().add("src", "source.sample").add("k", "value.int", {"value": 2}).add("c", "composite.top_k")
-    g.connect("src", "c", "frame").connect("k", "c", "k")
-    assert run(g)["c"].collect().height == 2
+def test_param_input_copies_the_inner_param_spec():
+    # R5: an input wired to a dropdown param shows that dropdown on the instance; default = inner node's value
+    d = _defn()
+    d["interface"]["inputs"].append({"name": "op"})
+    d["nodes"].append({"id": "f", "kind": "simple.filter", "params": {"column": "x", "operator": ">=", "value": "0"}})
+    d["edges"] += [{"sourceId": "gi", "sourceOut": "op", "targetId": "f", "targetIn": "operator"},
+                   {"sourceId": "gi", "sourceOut": "df", "targetId": "f", "targetIn": "frame"}]
+    e = group_info(d)
+    assert [p["name"] for p in e["inputs"]] == ["df"]          # frame stays a port though simple.* list it as a param
+    op = next(p for p in e["params"] if p["name"] == "op")
+    assert op["choices"] == REGISTRY["simple.filter"].params[2].choices and op["default"] == ">="
+
+
+def test_single_output_returns_bare_value():
+    d = _defn()
+    d["interface"]["outputs"] = [{"name": "top"}]
+    d["edges"] = d["edges"][:-1]
+    group_info(d)
+    assert run(_outer())["pv"]["shape"][0] == 3
+
+
+def test_unwired_output_is_none_with_warning():
+    d = _defn()
+    d["edges"] = d["edges"][:-1]   # `clean` declared but not wired
+    group_info(d)
+    with pytest.warns(UserWarning, match="'clean' is not wired"):
+        assert run(_outer())["c"]["clean"] is None
+
+
+def test_inner_error_names_the_inner_node():
+    d = _defn()
+    d["edges"][1]["sourceOut"] = "df"   # a frame into head's `n` param: fails inside the group
+    d["interface"]["inputs"] = d["interface"]["inputs"][:1]
+    group_info(d)
+    res = handle({"id": 1, "method": "run_graph", "params": {"graph": _outer().to_dict()}})["result"]
+    assert res["c"]["error"].startswith("RuntimeError: inner node 'h' (LazyFrame.head) failed: ValueError: param 'n'")
+    assert "upstream" in res["pv"]["error"]
+
+
+@pytest.mark.parametrize("change, msg", [
+    (lambda d: d.pop("interface"), "v1 composites"),
+    (lambda d: d.update(kind="simple.sort"), "must start with 'composite.'"),
+    (lambda d: d["nodes"].append({"id": "x", "kind": "composite.other", "params": {}}), "groups inside groups"),
+    (lambda d: d["nodes"].append({"id": "x", "kind": "no.such", "params": {}}), "unknown kind"),
+    (lambda d: d["nodes"].append({"id": "go2", "kind": "io.group_output", "params": {}}), "one is allowed"),
+    (lambda d: d["interface"].update(outputs=[]), "has no output"),
+    (lambda d: d["interface"]["inputs"].append({"name": "df"}), "duplicate"),
+    (lambda d: d["interface"].update(inputs=[{"name": "df"}]), "undeclared input 'k'"),
+    (lambda d: d["interface"].update(outputs=[{"name": "top"}]), "undeclared outputs"),
+    (lambda d: d["edges"].append({"sourceId": "go", "sourceOut": "out", "targetId": "gi", "targetIn": "x"}), "cycle"),
+])
+def test_invalid_definitions_rejected(change, msg):
+    d = _defn()
+    change(d)
+    with pytest.raises(ValueError, match=msg):
+        group_info(d)
+
+
+def test_graph_doc_carries_groups():
+    doc = _outer().to_dict()
+    doc["groups"] = {"composite.top": _defn()}
+    res = handle({"id": 1, "method": "run_graph", "params": {"graph": doc}})["result"]
+    assert res["pv"]["shape"][0] == 3 and list(res["c"]["outputs"]) == ["top", "clean"]
+    bad = {**doc, "groups": {"composite.top": _defn(interface={"inputs": [], "outputs": []})}}
+    assert "has no output" in handle({"id": 2, "method": "run_graph", "params": {"graph": bad}})["error"]["message"]
+
+
+def test_group_info_rpc():
+    r = handle({"id": 1, "method": "group_info", "params": {"definition": _defn()}})
+    assert r["result"]["kind"] == "composite.top"
+
+
+def test_library_loads_v2_and_skips_v1(tmp_path, caplog):
+    (tmp_path / "composite.top.json").write_text(json.dumps(_defn()), encoding="utf-8")
+    (tmp_path / "composite.old.json").write_text(json.dumps({"name": "Old", "output_node": "o",
+                                                             "subgraph": {"nodes": []}}), encoding="utf-8")
+    (tmp_path / "imports.json").write_text("[]", encoding="utf-8")
+    assert load_user_nodes(tmp_path) == ["composite.top"]
+    assert "v1 composites" in caplog.text and "imports.json" not in caplog.text
+
+
+def test_file_definition_shadows_library(tmp_path):
+    (tmp_path / "composite.top.json").write_text(json.dumps(_defn()), encoding="utf-8")
+    load_user_nodes(tmp_path)
+    file_def = _defn()
+    file_def["interface"]["inputs"][1]["default"] = 1
+    register_groups({"composite.top": file_def})
+    assert run(_outer())["pv"]["shape"][0] == 1
+
+
+def test_run_does_not_mutate_definition():
+    group_info(_defn())
+    spec = REGISTRY["composite.top"]
+    before = json.dumps(spec.definition, sort_keys=True)
+    run(_outer(params={"k": 2}))
+    assert json.dumps(spec.definition, sort_keys=True) == before

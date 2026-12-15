@@ -127,3 +127,18 @@ def test_set_converts_to_the_param_type(tmp_path):
     assert doc["nodes"][0]["params"]["has_header"] is False
     with pytest.raises(ValueError, match="needs a bool"):
         _apply_set(doc, "n1.has_header=nope", REGISTRY)
+
+
+def test_cli_runs_a_file_with_embedded_groups(capsys, monkeypatch, tmp_path):
+    # M7: a .nota carries its groups, so it runs with an empty library (conftest: NOTA_USER_NODES is a temp dir)
+    from pathlib import Path
+
+    from nota.core import REGISTRY
+
+    REGISTRY.pop("composite.clean_top", None)
+    monkeypatch.setenv("NOTA_USER_NODES", str(tmp_path))
+    monkeypatch.chdir(Path(__file__).parents[1])   # the example's data path is relative to the repo root
+    rc = main(["run", "examples/advanced/group_clean_top.nota", "--set", "grp.k=2", "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 0 and len(out["pv_top"]["rows"]) == 2 and len(out["pv_clean"]["rows"]) > 2
+    REGISTRY.pop("composite.clean_top", None)
