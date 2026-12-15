@@ -174,12 +174,36 @@ def port_value(graph: Graph, cache: dict[str, Any], src: str, out: str) -> Any:
     """The value a wire from `src`'s port `out` carries. A multi-output node caches a dict {port: value}; a
     single-output node its value, whatever the port name."""
     v = cache[src]
+    if graph.nodes[src].kind == "io.group_input":  # a group's inputs: one dict, one port per name (composite.py)
+        if out not in v:
+            raise ValueError(f"the group has no input {out!r}")
+        return v[out]
     spec = REGISTRY.get(graph.nodes[src].kind)
     if spec is None or len(spec.outputs) < 2 or v is None:
         return v
     if out not in v:
         raise ValueError(f"node {src!r} has no output {out!r} (outputs: {', '.join(p.name for p in spec.outputs)})")
     return v[out]
+
+
+def nota_to_graph_doc(doc: dict) -> dict:
+    """Frontend .nota (nodes + edges) -> backend graph doc (edges as `inputs` on targets); `groups` carried over.
+
+    Pass through unchanged if `doc` is already a graph doc (no top-level `edges`).
+    """
+    if "edges" not in doc:
+        return doc
+    nodes = {
+        n["id"]: {"id": n["id"], "kind": n["kind"], "params": dict(n.get("params") or {}), "inputs": {}}
+        for n in doc["nodes"]
+    }
+    for e in doc.get("edges", []):
+        tgt = nodes.get(e["targetId"])
+        if tgt is None:
+            continue
+        # variadic ports take many wires -> append, don't replace
+        tgt["inputs"].setdefault(e["targetIn"], []).append([e["sourceId"], e.get("sourceOut", "out")])
+    return {"nodes": list(nodes.values()), **({"groups": doc["groups"]} if doc.get("groups") else {})}
 
 
 def evaluate(graph: Graph, n: GNode, cache: dict[str, Any]) -> Any:

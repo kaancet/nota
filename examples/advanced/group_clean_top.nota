@@ -1,0 +1,47 @@
+{
+  "version": 3,
+  "nodes": [
+    {"id": "src", "kind": "source.csv", "x": 40, "y": 120, "params": {"path": "examples/data/training.csv"}, "collapsed": false},
+    {"id": "grp", "kind": "composite.clean_top", "x": 320, "y": 120, "params": {"k": 5}, "collapsed": false},
+    {"id": "pv_top", "kind": "sink.preview", "x": 620, "y": 60, "params": {}, "collapsed": false},
+    {"id": "pv_clean", "kind": "sink.preview", "x": 620, "y": 220, "params": {}, "collapsed": false}
+  ],
+  "edges": [
+    {"sourceId": "src", "sourceOut": "out", "targetId": "grp", "targetIn": "df"},
+    {"sourceId": "grp", "sourceOut": "top", "targetId": "pv_top", "targetIn": "frame"},
+    {"sourceId": "grp", "sourceOut": "clean", "targetId": "pv_clean", "targetIn": "frame"}
+  ],
+  "groups": {
+    "composite.clean_top": {
+      "name": "Clean & top",
+      "doc": "Drop rows with missing values, sort by a column, keep the first k rows.",
+      "interface": {
+        "inputs": [
+          {"name": "df", "doc": "the table"},
+          {"name": "by", "default": "score", "doc": "column to sort by"},
+          {"name": "k", "default": 3, "doc": "rows to keep"}
+        ],
+        "outputs": [
+          {"name": "top", "doc": "first k rows after sorting"},
+          {"name": "clean", "doc": "rows without missing values"}
+        ]
+      },
+      "nodes": [
+        {"id": "gi", "kind": "io.group_input", "x": 0, "y": 80, "params": {}},
+        {"id": "dm", "kind": "simple.drop_missing", "x": 200, "y": 40, "params": {}},
+        {"id": "so", "kind": "simple.sort", "x": 400, "y": 40, "params": {"by": "score"}},
+        {"id": "hd", "kind": "LazyFrame.head", "x": 600, "y": 40, "params": {"n": 3}},
+        {"id": "go", "kind": "io.group_output", "x": 800, "y": 80, "params": {}}
+      ],
+      "edges": [
+        {"sourceId": "gi", "sourceOut": "df", "targetId": "dm", "targetIn": "frame"},
+        {"sourceId": "dm", "sourceOut": "out", "targetId": "so", "targetIn": "frame"},
+        {"sourceId": "gi", "sourceOut": "by", "targetId": "so", "targetIn": "by"},
+        {"sourceId": "so", "sourceOut": "out", "targetId": "hd", "targetIn": "self"},
+        {"sourceId": "gi", "sourceOut": "k", "targetId": "hd", "targetIn": "n"},
+        {"sourceId": "hd", "sourceOut": "out", "targetId": "go", "targetIn": "top"},
+        {"sourceId": "dm", "sourceOut": "out", "targetId": "go", "targetIn": "clean"}
+      ]
+    }
+  }
+}

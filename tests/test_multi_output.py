@@ -11,8 +11,8 @@ import polars as pl
 import pytest
 
 import helpers  # noqa: F401  -- test.source
-import nota.nodes  # noqa: F401  -- sink.preview, io.input / io.output
-from nota.core import REGISTRY, Graph, create_node, run
+import nota.nodes  # noqa: F401  -- sink.preview
+from nota.core import REGISTRY, Graph, group_info, run
 from nota.core.registry import node
 from nota.server import handle
 
@@ -75,21 +75,16 @@ def test_each_wire_gets_its_port():
     assert res["b"]["rows"] == [[3]]
 
 
-def test_composite_inside_and_as_result(tmp_path):
-    inner = {"nodes": [
-        {"id": "in", "kind": "io.input", "params": {}, "inputs": {}},
-        {"id": "sp", "kind": "test.split", "params": {}, "inputs": {"frame": [["in", "out"]]}},
-        {"id": "o", "kind": "io.output", "params": {}, "inputs": {"value": [["sp", "test"]]}},
-    ]}
-    for kind, output_node, rows in [("composite.mo_test", "o", [[3]]),             # wired from `test`
-                                    ("composite.mo_primary", "sp", [["a", 1], ["b", 2]])]:  # result node: primary
-        create_node({"name": kind, "kind": kind, "inputs": [{"name": "frame", "type": "frame"}],
-                     "outputs": [{"name": "out", "type": "frame"}], "input_of": {"frame": "in"},
-                     "output_node": output_node, "subgraph": inner}, tmp_path)
-        g = Graph().add("src", "test.source").add("c", kind).add("pv", "sink.preview")
-        g.connect("src", "c", "frame")
-        g.connect("c", "pv", "frame")
-        assert run(g)["pv"]["rows"] == rows
+def test_group_wires_from_an_inner_port():
+    group_info({"name": "g", "kind": "composite.mo_test",
+                "interface": {"inputs": [{"name": "frame"}], "outputs": [{"name": "out"}]},
+                "nodes": [{"id": "gi", "kind": "io.group_input", "params": {}, "inputs": {}},
+                          {"id": "sp", "kind": "test.split", "params": {}, "inputs": {"frame": [["gi", "frame"]]}},
+                          {"id": "go", "kind": "io.group_output", "params": {}, "inputs": {"out": [["sp", "test"]]}}]})
+    g = Graph().add("src", "test.source").add("c", "composite.mo_test").add("pv", "sink.preview")
+    g.connect("src", "c", "frame")
+    g.connect("c", "pv", "frame")
+    assert run(g)["pv"]["rows"] == [[3]]
 
 
 def test_run_graph_payload():
@@ -148,5 +143,4 @@ def test_imported_typed_dict(tmp_path):
 @pytest.fixture(autouse=True)
 def _drop_composites():
     yield
-    for k in ("composite.mo_test", "composite.mo_primary"):
-        REGISTRY.pop(k, None)
+    REGISTRY.pop("composite.mo_test", None)

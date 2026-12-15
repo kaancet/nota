@@ -16,11 +16,14 @@ Methods:
   schema       {graph, node_id, out?}   -> {col: dtype}  (no full run; default: the primary port)
   columns      {graph, node_id}         -> [str]  column names relevant to that node (per wired source port)
   validate     {graph}                  -> {ok, issues}  (cycles / missing ports / bad kinds)
+  group_info   {definition}             -> the manifest entry of a group (validated + registered; 2.0)
   array_view   {node_id, out?, rows?, columns?, index?, n?} -> an array payload re-sliced from the last run
                                            (1.10; never runs the graph)
 
 Manifest output ports of type scalar carry `dtype` when the annotation names one value type (1.11).
 Graph doc `inputs` keys name a port, or (1.9) a param: the wired value overrides the typed one for the run.
+2.0: a graph doc may carry `groups: {kind: definition}` (registered before the method runs; see core/composite.py);
+`create_node` and v1 composites (`io.input`, `promoted`) are gone.
 """
 
 from __future__ import annotations
@@ -42,7 +45,8 @@ loggr = logging.getLogger("nota")
 
 import nota.nodes  # noqa: F401  -- register builtin nodes before serving
 from nota.nodes import sources
-from nota.core import Graph, create_node, import_function, load_user_imports, load_user_nodes, manifest
+from nota.core import (Graph, group_info, import_function, load_user_imports, load_user_nodes, manifest,
+                       register_groups)
 import polars as pl
 
 from nota.core.graph import evaluate, port_value
@@ -57,7 +61,7 @@ _ERRORS = (Exception, pl.exceptions.PanicException)
 # Bump on any change to the message shapes (see PROTOCOL.md):
 #   minor -> additive/backward-compatible (new optional field or method)
 #   major -> breaking (renamed/removed field, changed meaning)
-PROTOCOL_VERSION = "1.11"
+PROTOCOL_VERSION = "2.0"
 
 
 def _missing_input(spec, n) -> Any:
@@ -329,9 +333,9 @@ def _import_node(params: dict) -> dict:
     return import_function(params["path"])
 
 
-def _create_node(params: dict) -> dict:
-    """Register + persist a composite (macro) node from its definition; returns its manifest entry."""
-    return create_node(params["definition"])
+def _group_info(params: dict) -> dict:
+    """Validate + register a group definition; returns the manifest entry its instances are drawn from (2.0)."""
+    return group_info(params["definition"])
 
 
 def _validate(params: dict) -> dict:
@@ -362,7 +366,7 @@ HANDLERS = {
     "input_schema": _input_schema,
     "validate": _validate,
     "import_node": _import_node,
-    "create_node": _create_node,
+    "group_info": _group_info,
     "array_view": _array_view,
 }
 
@@ -374,7 +378,10 @@ def handle(request: dict) -> dict:
     if fn is None:
         return {"id": rid, "error": {"message": f"unknown method {request.get('method')!r}"}}
     try:
-        return {"id": rid, "result": fn(request.get("params") or {})}
+        params = request.get("params") or {}
+        if isinstance(params.get("graph"), dict) and params["graph"].get("groups"):
+            register_groups(params["graph"]["groups"])   # 2.0: a graph doc carries the groups it uses
+        return {"id": rid, "result": fn(params)}
     except _ERRORS as e:  # every error becomes a response, never a crash
         loggr.exception("method %r failed", request.get("method"))
         return {"id": rid, "error": {"message": f"{type(e).__name__}: {e}"}}
@@ -439,7 +446,7 @@ def main() -> None:
         matplotlib.use("Agg")  # headless: the macOS GUI backend refuses worker threads (preset seeding)
     except ImportError:
         pass
-    load_user_imports()  # before load_user_nodes: a composite may contain an imported node
+    load_user_imports()  # before load_user_nodes: a group may contain an imported node
     load_user_nodes()
     threading.Thread(target=_seed_presets, daemon=True).start()  # behaviz import is slow: off the startup path
     # Protect the RPC channel: node code printing to stdout can't corrupt responses.

@@ -16,6 +16,8 @@ import json
 import sys
 from pathlib import Path
 
+from nota.core.graph import nota_to_graph_doc  # noqa: F401  -- re-exported: tests and scripts import it from here
+
 # source kind -> file extensions it reads (keep in sync with SourceExts in MainWindow.DataFile.cs)
 _CSV, _JSON, _IPC, _EXCEL, _PARQUET = (
     (".csv", ".tsv", ".txt"), (".json", ".ndjson"), (".arrow", ".ipc", ".feather"),
@@ -26,26 +28,6 @@ _ACCEPTS = {
     "source.excel": _EXCEL, "source.parquet": _PARQUET, "source.numpy": (".npy", ".npz"), "source.netcdf": (".nc",),
     "source.auto": (".csv", ".tsv", *_JSON, *_IPC, *_EXCEL, *_PARQUET),
 }
-
-
-def nota_to_graph_doc(doc: dict) -> dict:
-    """Frontend .nota (nodes + edges) -> backend graph doc (edges as `inputs` on targets).
-
-    Pass through unchanged if `doc` is already a graph doc (no top-level `edges`).
-    """
-    if "edges" not in doc:
-        return doc
-    nodes = {
-        n["id"]: {"id": n["id"], "kind": n["kind"], "params": dict(n.get("params") or {}), "inputs": {}}
-        for n in doc["nodes"]
-    }
-    for e in doc.get("edges", []):
-        tgt = nodes.get(e["targetId"])
-        if tgt is None:
-            continue
-        # variadic ports take many wires -> append, don't replace
-        tgt["inputs"].setdefault(e["targetIn"], []).append([e["sourceId"], e.get("sourceOut", "out")])
-    return {"nodes": list(nodes.values())}
 
 
 def _summary(nid: str, kind: str, payload: dict) -> str:
@@ -194,7 +176,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     import nota.nodes  # noqa: F401  -- register builtins
-    from nota.core import load_user_imports, load_user_nodes
+    from nota.core import load_user_imports, load_user_nodes, register_groups
     from nota.nodes import sources
 
     sources.ENABLED = False  # one-shot process: keeping tables in memory between runs gains nothing
@@ -206,6 +188,7 @@ def main(argv=None) -> int:
 
     doc = nota_to_graph_doc(json.loads(Path(args.file).read_text(encoding="utf-8")))
     try:
+        register_groups(doc.get("groups") or {})   # before _plan: --set may name a group instance's param
         jobs = _plan(doc, args, REGISTRY)
     except ValueError as e:
         run.error(str(e))   # exit 2, nothing has run

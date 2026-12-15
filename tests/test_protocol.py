@@ -25,9 +25,10 @@ def _has(required: set, actual) -> bool:
 
 def test_protocol_version_handshake():
     r = handle({"id": 1, "method": "server_info"})
-    assert r["result"]["protocol_version"] == PROTOCOL_VERSION == "1.11"   # 1.11: scalar output ports carry dtype
+    assert r["result"]["protocol_version"] == PROTOCOL_VERSION == "2.0"   # 2.0: groups (group_info, graph `groups`)
     methods = set(r["result"]["methods"])
-    assert {"run_graph", "columns", "input_schema", "import_node", "create_node"} <= methods
+    assert {"run_graph", "columns", "input_schema", "import_node", "group_info"} <= methods
+    assert "create_node" not in methods
 
 
 def test_response_envelope_shape():
