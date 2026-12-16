@@ -29,4 +29,10 @@ for i, f in enumerate(sorted(glob.glob("examples/**/*.nota", recursive=True)), 2
     bad += bool(errs)
     print(f"{f}: {len(nodes)} nodes, {len(errs)} errors", errs[:3] if errs else "")
 p.stdin.close()
+
+# the same binary as a command line: `nota-server run file.nota`
+f = sorted(glob.glob("examples/tutorial/*.nota"))[0]
+cli = subprocess.run([exe, *sys.argv[2:], "run", f], capture_output=True, text=True)
+print(f"cli run {f}: exit {cli.returncode}", cli.stderr[-500:] if cli.returncode else "")
+bad += cli.returncode != 0
 sys.exit(1 if bad else 0)

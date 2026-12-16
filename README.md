@@ -89,6 +89,14 @@ nota run analysis.nota --json        # full results as JSON
 
 (`uv run nota …`, or `.venv/bin/python -m nota …`, if `nota` is not on your PATH.)
 
+The installed app has the same command built in, so re-running needs no source checkout. Call its backend with `run`:
+
+```bash
+/Applications/Nota.app/Contents/Resources/backend/nota-server run analysis.nota --input new_data.csv   # macOS
+Nota/backend/nota-server.exe run analysis.nota                                                        # Windows
+Nota/backend/nota-server run analysis.nota                                                            # Linux
+```
+
 ## Node families
 
 | Family | What it is for |
