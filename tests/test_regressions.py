@@ -267,3 +267,17 @@ def test_joint_with_data_dots_have_hover():
     fig = plot_joint(df, x="a", y="b", kind="kde", with_data=True)["figure"][0]
     hovered = {type(r.glyph).__name__ for h in fig.select({"type": HoverTool}) for r in h.renderers}
     assert "Scatter" in hovered
+
+
+def test_cli_run_prints_utf8_when_piped_like_windows(tmp_path):
+    # Windows pipes default to cp1252, which can't print the → × • `nota run` writes: crashed `nota-server run` on Windows
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "NOTA_USER_NODES": str(tmp_path)}
+    r = subprocess.run([sys.executable, "-m", "nota", "run", "examples/tutorial/01_first_analysis.nota"],
+                       cwd=Path(__file__).parent.parent, env=env, capture_output=True)
+    assert r.returncode == 0, r.stderr.decode()
+    assert "→" in r.stdout.decode("utf-8")

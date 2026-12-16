@@ -162,6 +162,8 @@ def _execute(handle, doc: dict, args) -> tuple[dict | None, str]:
 
 
 def main(argv=None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):   # piped on Windows = cp1252, which can't print → × •
+        sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="nota")
     sub = ap.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run", help="run a .nota pipeline")
