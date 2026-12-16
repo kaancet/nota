@@ -11,7 +11,7 @@ nota is built on:
 - [polars](https://pola.rs) for handling data,
 - [pingouin](https://pingouin-stats.org) for statistics,
 - [bokeh](https://bokeh.org/) (through [behaviz](https://behaviz.readthedocs.io/en/latest/)) for plotting,
-- COMING SOON! [xarray](https://docs.xarray.dev/en/stable/index.html) for handling multi-dimensional data
+- [xarray](https://docs.xarray.dev/en/stable/index.html) for handling multi-dimensional data
 
 > **Status: in development (0.3).** The app works but still in development phase. Expect rough edges and please report them.
 
