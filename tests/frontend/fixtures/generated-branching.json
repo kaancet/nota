@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "outcome": "proposal",
+  "proposal": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "group",
+        "kind": "expr.column",
+        "params": {
+          "name": "column_002"
+        }
+      },
+      {
+        "id": "score",
+        "kind": "expr.column",
+        "params": {
+          "name": "column_003"
+        }
+      },
+      {
+        "id": "select",
+        "kind": "LazyFrame.select",
+        "params": {}
+      },
+      {
+        "id": "complete",
+        "kind": "simple.drop_missing",
+        "params": {
+          "columns": "column_003"
+        }
+      },
+      {
+        "id": "means",
+        "kind": "simple.summarize",
+        "params": {
+          "by": "column_002",
+          "metrics": "n(), mean(column_003) as average_time"
+        }
+      },
+      {
+        "id": "rows",
+        "kind": "sink.preview",
+        "params": {
+          "n": 2
+        }
+      }
+    ],
+    "edges": [
+      {
+        "sourceId": "$table",
+        "sourceOut": "out",
+        "targetId": "select",
+        "targetIn": "self"
+      },
+      {
+        "sourceId": "group",
+        "sourceOut": "out",
+        "targetId": "select",
+        "targetIn": "exprs"
+      },
+      {
+        "sourceId": "score",
+        "sourceOut": "out",
+        "targetId": "select",
+        "targetIn": "exprs"
+      },
+      {
+        "sourceId": "select",
+        "sourceOut": "out",
+        "targetId": "complete",
+        "targetIn": "frame"
+      },
+      {
+        "sourceId": "complete",
+        "sourceOut": "out",
+        "targetId": "means",
+        "targetIn": "frame"
+      },
+      {
+        "sourceId": "complete",
+        "sourceOut": "out",
+        "targetId": "rows",
+        "targetIn": "frame"
+      }
+    ]
+  },
+  "assumptions": [
+    "Missing measurements are omitted before aggregation."
+  ]
+}
