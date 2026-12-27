@@ -380,6 +380,7 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _runGen++;   // an in-flight run fails when the backend goes; drop it quietly
+        _analysisKey = null;
         _backend?.Dispose();
         base.OnClosed(e);
     }

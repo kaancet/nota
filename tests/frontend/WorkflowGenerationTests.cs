@@ -52,7 +52,7 @@ static partial class WorkflowProposalSmoke
         Require(request.Nodes.Select(n => n.Kind).SequenceEqual(kinds), "catalogue contains exactly the eight reviewed kinds");
         Require(request.Nodes.Single(n => n.Kind == "simple.keep_columns").Parameters.Single().Required &&
             request.Nodes.Single(n => n.Kind == "LazyFrame.select").Inputs.Any(p => p.Name == "exprs" && !p.Optional && p.Variadic) &&
-            request.Nodes.Single(n => n.Kind == "sink.preview").Parameters.Single().Default.GetInt32() == 50 &&
+            request.Nodes.Single(n => n.Kind == "sink.preview").Parameters.Single().Default.GetInt32() == 0 &&
             request.Nodes.Single(n => n.Kind == "simple.remove_duplicates").Parameters.Single(p => p.Name == "keep").Choices!.SequenceEqual(new[] { "first", "last", "any", "none" }),
             "catalogue uses the validator's effective required flags, defaults and choices");
         NodeType preview = manifest.Single(n => n.Kind == "sink.preview");
@@ -169,7 +169,7 @@ static partial class WorkflowProposalSmoke
         Require(Saved(window) == saved, "offline generated workflow is removed with one undo");
         Invoke(window, "Redo");
         Require(Saved(window) == inserted && File.ReadAllText(trace) == rpc, "redo restores the offline workflow without contacting the backend");
-        RunButton(window);
+        await RunButton(window);
         CheckMeans(Result(window, Nodes(window).Last()), (categoryA, 2, 876543212), (categoryB, 1, 876543219));
         Require(Result(window, Nodes(window).Last()).GetProperty("rows")[0][0].GetString() == categoryB, "aliased descending sort is applied");
         string seqFile = Save(window, output, "offline-sequential", Nodes(window).Last());
@@ -186,7 +186,7 @@ static partial class WorkflowProposalSmoke
             branchNodes.Where(n => n.Type.Kind == "expr.column").Select(n => n.Params["name"]).SequenceEqual(new object[] { condition, measurement }),
             "branching offline proposal resolves column expressions and retains variadic wires");
         Require(File.ReadAllText(trace) == beforeBranch, "branching offline generation and insertion use no backend requests");
-        RunButton(window);
+        await RunButton(window);
         var means = branchNodes.Single(n => n.Type.Kind == "simple.summarize");
         CheckMeans(Result(window, means), (categoryA, 2, 876543212), (categoryB, 2, 876543219));
         string branchFile = Save(window, output, "offline-branching", means);

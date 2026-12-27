@@ -89,7 +89,7 @@ static partial class WorkflowProposalSmoke
         Invoke(window, "Undo");
         NodeInstance source = Nodes(window)[0];
         Select(window, source);
-        RunButton(window);
+        await RunButton(window);
 
         string original = Saved(window), rpc = File.ReadAllText(trace);
         var history = History(window);
@@ -104,7 +104,7 @@ static partial class WorkflowProposalSmoke
         Reject(window, Mutate(sequential, d => Params(d, 0)["extra"] = "secret"), "reviewed manifest", "unknown parameter");
         Reject(window, Mutate(sequential, d => Params(d, 0)["columns"] = new JsonArray("score")), "supported column", "invalid parameter shape");
         Reject(window, Mutate(sequential, d => Params(d, 1)["keep"] = "maybe"), "first, last", "invalid enum");
-        Reject(window, Mutate(branching, d => Params(d, 5)["n"] = 1001), "1 to 1000", "numeric bound");
+        Reject(window, Mutate(branching, d => Params(d, 5)["n"] = 1001), "0 to 1000", "numeric bound");
         Reject(window, Mutate(branching, d => Params(d, 0).Remove("name")), "required parameter", "missing parameter");
         Reject(window, Mutate(sequential, d => Params(d, 0)["columns"] = "/private/study.csv"), "supported column", "path parameter value");
         Reject(window, Mutate(sequential, d => Params(d, 2)["metrics"] = "n() where score > 0"), "reviewed metrics", "unsafe metric grammar");
@@ -161,7 +161,7 @@ static partial class WorkflowProposalSmoke
         Invoke(window, "Redo");
         Require(Saved(window) == inserted, "one redo restores the exact graph");
         Require(File.ReadAllText(trace) == rpc, "insertion, undo and redo issue no backend requests");
-        RunButton(window);
+        await RunButton(window);
         var seqNode = Nodes(window).Last();
         JsonElement seqResult = Result(window, seqNode);
         CheckMeans(seqResult, ("a", 2, 4), ("b", 2, 6));
@@ -192,7 +192,7 @@ static partial class WorkflowProposalSmoke
         rowCount.Text = "3";
         await Task.Delay(50);
         Require(Equals(rows.Params["n"], 3L) && File.ReadAllText(trace) == beforeBranch, "existing widget edits the generated parameter without running");
-        RunButton(window);
+        await RunButton(window);
         CheckMeans(Result(window, mean), ("a", 2, 4), ("b", 3, 20.0 / 3));
         Require(Result(window, rows).GetProperty("rows").GetArrayLength() == 3, "explicit Run reads the edited preview count");
         Select(window, mean);
@@ -203,7 +203,7 @@ static partial class WorkflowProposalSmoke
         string branchSaved = Saved(window);
         await (Task)Invoke(window, "OpenGraphFile", branchFile)!;
         Require(Saved(window) == branchSaved, "ordinary branching .nota reopens with the edited value");
-        RunButton(window);
+        await RunButton(window);
         mean = Nodes(window).Single(n => n.Id == mean.Id);
         Select(window, mean);
         Invoke(window, "ZoomToFit", Nodes(window), 0.0, 0.0);
@@ -268,9 +268,10 @@ static partial class WorkflowProposalSmoke
         return path;
     }
 
-    private static void RunButton(MainWindow window)
+    private static async Task RunButton(MainWindow window)
     {
         window.FindControl<Button>("RunButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        while (Field<bool>(window, "_busy")) await Task.Delay(25);
         var results = Field<Dictionary<string, JsonElement>>(window, "_results");
         Require(results.Count == Nodes(window).Count && results.Values.All(r => !r.TryGetProperty("error", out _)), "explicit Run completed every node");
     }

@@ -39,6 +39,7 @@ static partial class WorkflowProposalSmoke
 
         // This is a separate, approved synthetic acceptance check. Insertion never calls it.
         window.FindControl<Button>("RunButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        while (Field<bool>(window, "_busy")) await Task.Delay(25, token);
         var results = Field<Dictionary<string, JsonElement>>(window, "_results");
         bool desktop = results.Count == Nodes(window).Count && results.Values.All(r => !r.TryGetProperty("error", out _));
         bool desktopExpected = desktop && ExpectedExperimentResult(id, nodes, edges, results);

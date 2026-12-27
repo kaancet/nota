@@ -57,7 +57,7 @@ static partial class WorkflowProposalSmoke
         ui.Close();
         Require(Field<AnalysisBuilderWindow?>(window, "_analysisBuilder") is null, "closing clears the active builder");
 
-        RunButton(window);
+        await RunButton(window);
         Select(window, Nodes(window).Single());
         string baseline = Saved(window), rpc = File.ReadAllText(trace);
         var history = History(window);

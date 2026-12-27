@@ -249,11 +249,14 @@ public partial class MainWindow : Window
     private static bool CanConnect(PortRef source, PortRef target)
     {
         if (ReferenceEquals(source.Node, target.Node)) return false;   // no wiring a node to itself
-        var strict = new HashSet<string> { "expr", "frame", "series", "array" };
         string a = source.Port.Type, b = target.Port.Type;
-        if (target.IsParam) return !strict.Contains(a);   // a param takes a plain value (or any), never a table/expression
-        return !(strict.Contains(a) && strict.Contains(b) && a != b);
+        if (target.IsParam) return !StrictType(a);   // a param takes a plain value (or any), never a table/expression
+        return TypesMatch(a, b);
     }
+
+    internal static bool TypesMatch(string a, string b) => a == b || !StrictType(a) || !StrictType(b);
+
+    private static bool StrictType(string type) => type is "expr" or "frame" or "series" or "array";
 
     // set a port's EDGE (fill stays the type color)
     private static void SetPortEdge(Shape dot, IBrush stroke, double thickness)

@@ -12,7 +12,7 @@ internal static class WorkflowProposal
     public const string Table = "$table";
     internal const int Version = 1, MaxKiB = 32, MaxNodes = 32, MaxEdges = 96;
     internal const int MaxParameterLength = 512;
-    private const int MinPreviewRows = 1, MaxPreviewRows = 1000;
+    private const int MinPreviewRows = 0, MaxPreviewRows = 1000;
     private const string AggregateFunctions = "mean|median|sum|min|max|sd|var|sem|count|n_unique|missing|first|last";
     private static readonly string[] KeepChoices = { "first", "last", "any", "none" };
     private static readonly Regex LocalId = new(@"\A[A-Za-z][A-Za-z0-9_-]{0,31}\z");
@@ -77,7 +77,7 @@ internal static class WorkflowProposal
                 from = sourceType.Outputs.FirstOrDefault(p => p.Name == e.SourceOut)
                     ?? throw new FormatException($"An edge from '{source}' names an unknown output port.");
             }
-            if (!from.IsCompatibleWith(to))
+            if (!MainWindow.TypesMatch(from.Type, to.Type))
                 throw new FormatException($"Cannot connect {from.Type} to '{target}.{to.Name}' ({to.Type}).");
             if (!seen.Add(e)) throw new FormatException($"Duplicate connection into '{target}.{to.Name}'.");
             var input = (target, to.Name);
