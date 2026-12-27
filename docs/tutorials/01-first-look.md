@@ -85,7 +85,7 @@ Run and click the node:
 | control | 19 | 57.45 | 7.47 | 1.71 |
 | treatment | 18 | 68.46 | 9.25 | 2.18 |
 
-Behind the rows, the parameter is plain text: `n(), mean(score), sd(score), sem(score)`. Statistics available: `n`, `mean`, `median`, `sum`, `min`, `max`, `sd`, `var`, `sem`, `count` (non-missing), `n_unique`, `missing`, `first`, `last`, and percentiles (`p90`). Results are named `column_function`; type a name in a row's output field to choose your own.
+Behind the rows, the parameter is plain text: `n(), mean(score), sd(score), sem(score)`. Statistics available: `n`, `mean`, `median`, `sum`, `min`, `max`, `sd`, `var`, `sem`, `count` (non-missing), `n_unique`, `missing`, `first`, `last`, `list` (every value of the group as one list), and percentiles (`p90`). Results are named `column_function`; type a name in a row's output field to choose your own.
 
 The treatment group scores about 11 points higher. Is that more than chance? [Tutorial 2](02-compare-groups.md) answers that. First, a picture.
 

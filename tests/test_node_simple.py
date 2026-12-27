@@ -185,6 +185,17 @@ def test_summarize_where_conditions():
     assert rows[None] == [1, None, 4]        # null group key: the condition on g is unknown -> excluded
 
 
+def test_summarize_list():
+    # src: g=[a,b,a,None,b]  s=[1,5,9,7,None]  n=[1..5]
+    out = _run("simple.summarize", {"by": "g", "metrics": "list(n), list(s) as ss"})
+    assert out["columns"] == ["g", "n_list", "ss"]
+    assert _rows(out) == [["a", [1, 3], [1.0, 9.0]], ["b", [2, 5], [5.0, None]], [None, [4], [7.0]]]
+    out = _run("simple.summarize", {"metrics": "list(n)"})
+    assert _rows(out) == [[[1, 2, 3, 4, 5]]]                                      # no groups -> one list of every value
+    out = _run("simple.summarize_where", {"by": "g", "metrics": "list(n) where n > 2"})
+    assert _rows(out) == [["a", [3]], ["b", [5]], [None, [4]]]
+
+
 def test_summarize_basic_is_not_conditional():
     with pytest.raises(Exception, match="Summarize with conditions"):
         _run("simple.summarize", {"metrics": "mean(s) where n > 1"})

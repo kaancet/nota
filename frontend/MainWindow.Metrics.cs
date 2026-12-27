@@ -21,7 +21,7 @@ public partial class MainWindow : Window
     // Text that the rows cannot express opens in text mode instead of being rewritten.
 
     private static readonly string[] MetricFns =
-        { "n", "mean", "median", "sum", "min", "max", "sd", "var", "sem", "count", "n_unique", "missing", "first", "last", "percentile" };
+        { "n", "mean", "median", "sum", "min", "max", "sd", "var", "sem", "count", "n_unique", "missing", "first", "last", "list", "percentile" };
     private static readonly HashSet<string> NumericMetricFns = new() { "mean", "median", "sum", "sd", "var", "sem", "percentile" };
 
     private static readonly Regex MetricItem =

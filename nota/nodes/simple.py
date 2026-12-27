@@ -343,6 +343,7 @@ _AGG = {
     "n_unique": lambda c: c.n_unique(),
     "missing": lambda c: c.null_count(),
     "count": lambda c: c.count(),
+    "list": lambda c: c.implode(),   # every value of the group, in row order, as one list cell
 }
 _PCT = re.compile(r"^p(\d+(?:\.\d+)?)$")   # p90 -> 90th percentile
 # fn(col) [where <SQL condition>] [as name]
@@ -404,7 +405,8 @@ def summarize(frame: pl.LazyFrame, *, by: str = "", metrics: str = "n()") -> pl.
         Comma-separated ``function(column)``, e.g. ``n(), mean(score), sd(score), p90(score)``.
         Output columns are named ``score_mean``; add ``as name`` to choose. Functions: n (rows),
         mean, median, sum, min, max, sd, var, sem, count (non-missing), n_unique, missing, first, last,
-        and pNN for a percentile (p90 = 90th). For conditions use Summarize with conditions.
+        list (every value of the group as one list), and pNN for a percentile (p90 = 90th).
+        For conditions use Summarize with conditions.
     """
     return _summarize(frame, by, (metrics or "").split(","), "Summarize", allow_where=False)
 
